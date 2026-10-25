@@ -1,5 +1,81 @@
 import { useState, useEffect } from 'react'
 
+// Interactive Live SVG Threat Map Component
+const LiveThreatMap = ({ threats, onNodeClick }) => {
+  const uniqueAttackers = Array.from(new Set(threats.filter(t => t.source_ip).map(t => t.source_ip))).slice(0, 6);
+  const cx = 400; 
+  const cy = 160; 
+  const radius = 120; 
+
+  return (
+    <div className="bg-slate-900/50 p-6 rounded-lg mb-8 shadow-inner border border-slate-700 relative overflow-hidden h-[340px]">
+      <div className="flex justify-between items-center absolute w-[calc(100%-3rem)] z-10">
+        <h2 className="text-lg font-semibold text-cyan-400 flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+          Live Attack Topology
+        </h2>
+        {uniqueAttackers.length > 0 && (
+          <span className="text-xs text-slate-400 italic">Click any node to filter ledger</span>
+        )}
+      </div>
+      
+      {uniqueAttackers.length === 0 ? (
+        <div className="flex h-full items-center justify-center">
+          <p className="text-emerald-500 font-mono animate-pulse">Monitoring... No active threats detected.</p>
+        </div>
+      ) : (
+        <svg viewBox="0 0 800 320" className="w-full h-full pt-4">
+          <defs>
+            <style>
+              {`
+                @keyframes incoming-laser { to { stroke-dashoffset: -20; } }
+                .laser-beam { animation: incoming-laser 0.5s linear infinite; }
+              `}
+            </style>
+          </defs>
+
+          {/* Draw Lasers */}
+          {uniqueAttackers.map((ip, index) => {
+            const angle = (index / uniqueAttackers.length) * (2 * Math.PI);
+            const ax = cx + radius * Math.cos(angle);
+            const ay = cy + radius * Math.sin(angle);
+            return (
+              <line key={`laser-${ip}`} x1={ax} y1={ay} x2={cx} y2={cy} stroke="#ef4444" strokeWidth="3" strokeDasharray="10, 10" className="laser-beam opacity-80" />
+            );
+          })}
+
+          {/* Central NIDS Server */}
+          <circle cx={cx} cy={cy} r="25" className="fill-slate-800 stroke-cyan-500 stroke-4" />
+          <circle cx={cx} cy={cy} r="35" className="fill-transparent stroke-cyan-400 stroke-1 animate-ping opacity-40" />
+          <text x={cx} y={cy} dy="5" className="fill-cyan-400 text-2xl font-bold" textAnchor="middle">🛡️</text>
+          <text x={cx} y={cy + 45} className="fill-cyan-300 text-xs font-bold" textAnchor="middle">NIDS CORE</text>
+
+          {/* Interactive Attacker Nodes */}
+          {uniqueAttackers.map((ip, index) => {
+            const angle = (index / uniqueAttackers.length) * (2 * Math.PI);
+            const ax = cx + radius * Math.cos(angle);
+            const ay = cy + radius * Math.sin(angle);
+            return (
+              <g 
+                key={`node-${ip}`} 
+                onClick={() => onNodeClick(ip)}
+                className="cursor-pointer group hover:opacity-100 transition-all duration-200"
+                style={{ transformOrigin: `${ax}px ${ay}px` }}
+              >
+                {/* Node Background with Hover Effect */}
+                <circle cx={ax} cy={ay} r="16" className="fill-slate-900 stroke-red-500 stroke-2 group-hover:fill-red-950 transition-colors" />
+                <circle cx={ax} cy={ay} r="24" className="fill-transparent stroke-red-500 stroke-1 opacity-50 animate-pulse group-hover:stroke-red-400" />
+                <text x={ax} y={ay + 4} className="fill-red-400 text-sm" textAnchor="middle">💀</text>
+                <text x={ax} y={ay - 26} className="fill-red-300 text-[12px] font-mono font-bold drop-shadow-md group-hover:text-white transition-colors" textAnchor="middle">{ip}</text>
+              </g>
+            );
+          })}
+        </svg>
+      )}
+    </div>
+  );
+};
+
 function App() {
   const [incidents, setIncidents] = useState([])
   const [file, setFile] = useState(null)
@@ -70,6 +146,17 @@ function App() {
       if (response.ok) fetchIncidents();
     } catch (error) { console.error("Failed to delete incident:", error); }
   }
+  const handleMapNodeClick = (ip) => {
+    setSearchQuery(ip); // Auto-fill the search bar
+    
+    // Smooth scroll down to the filter bar / ledger
+    setTimeout(() => {
+      document.getElementById('threat-ledger-section').scrollIntoView({ 
+        behavior: 'smooth', 
+        block: 'start' 
+      });
+    }, 100);
+  };
 
   // Filter Logic (Safely handles empty search box)
   const filteredIncidents = incidents.filter(incident => {
@@ -208,6 +295,12 @@ function App() {
             </button>
           </div>
         </header>
+        
+        {/* --- NEW LIVE THREAT MAP --- */}
+        <LiveThreatMap threats={filteredIncidents} onNodeClick={handleMapNodeClick} />
+
+        {/* Upload Section */}
+        <div className="bg-slate-800 p-6 rounded-lg mb-8 shadow-lg border border-slate-700"></div>
 
         {/* Upload Section */}
         <div className="bg-slate-800 p-6 rounded-lg mb-8 shadow-lg border border-slate-700">
@@ -259,7 +352,7 @@ function App() {
         )}
 
         {/* Historical Ledger - Grouped by Date */}
-        <div>
+        <div id="threat-ledger-section" className="pt-4">
           <h2 className="text-2xl font-semibold mb-6 border-b border-slate-700 pb-2 text-slate-300">
             Historical Threat Ledger
           </h2>

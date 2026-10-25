@@ -6,6 +6,7 @@ import requests
 from datetime import datetime
 
 BACKEND_URL = "http://127.0.0.1:8000/analyze-live"
+
 def process_packet(packet):
     if packet.haslayer(IP) and packet.haslayer(TCP) and packet.haslayer(Raw):
         payload = packet[Raw].load.decode(errors='ignore')
@@ -19,20 +20,20 @@ def process_packet(packet):
             timestamp = datetime.now().strftime('%d/%b/%Y:%H:%M:%S +0530')
             http_request_line = payload.split('\r\n')[0]
             
-            simulated_log = f'{source_ip} - - [{timestamp}] "{http_request_line}" 200 1024 "-" "Live-Scapy-Sniffer"'
+            # Cleanly formatted simulated log
+            simulated_log = f'{source_ip} [{timestamp}] "{http_request_line}" 200 1024 "-" "Live-Scapy-Sniffer"'
+            
             print(f"📡 Intercepted: {http_request_line} from {source_ip}")
             
             try:
-                requests.post(BACKEND_URL, json={"raw_log_line": simulated_log})
+                # Capture the response and print the JSON payload
+                response = requests.post(BACKEND_URL, json={"raw_log_line": simulated_log})
+                print(f"🧠 Backend Reply: {response.json()}")
             except Exception as e:
-                print(f"Failed to reach backend: {e}")
+                print(f"❌ Failed to reach backend: {e}")
 
 print("🛡️ Starting AI-NIDS Live Network Sniffer...")
 print("Listening for HTTP traffic on port 8000 (Loopback). Press Ctrl+C to stop.")
 
-
-# Sniff TCP traffic specifically on standard HTTP ports
-from scapy.config import conf # Add this at the top with the other imports
-
-# Update the last line to include port 8000 and the Windows loopback interface
+# Sniff TCP traffic specifically on standard HTTP ports on the Loopback interface
 sniff(filter="tcp port 8000", iface=conf.loopback_name, prn=process_packet, store=False)
