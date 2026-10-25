@@ -12,24 +12,33 @@ client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
 # Model to use (fast inference)
 LLM_MODEL = "openai/gpt-oss-20b"
+
 def analyze_anomaly(log_entry: dict) -> AnomalyReport:
     """Agent 1: Anomaly Detector (IDS Layer)"""
+    
+    # CRITICAL FIX: Robust extraction to handle BOTH file uploads and live sniffer traffic
+    ip = log_entry.get('ip', 'Unknown')
+    status = log_entry.get('status', 'N/A')
+    request = log_entry.get('request', 'N/A')
+    # Fallback chain to ensure the AI always gets the payload evidence
+    raw_evidence = log_entry.get('raw_evidence') or log_entry.get('raw_data') or str(log_entry)
+
     prompt = f"""
     You are an expert Network Intrusion Detection Analyst.
     Analyze the following suspicious server log entry and categorize the attack.
     
     Log Data:
-    IP: {log_entry.get('ip')}
-    Status: {log_entry.get('status')}
-    Request: {log_entry.get('request')}
-    Raw Evidence: {log_entry.get('raw_evidence')}
+    IP: {ip}
+    Status: {status}
+    Request: {request}
+    Raw Evidence: {raw_evidence}
 
     Return ONLY a valid JSON object matching this schema:
     {{
-        "source_ip": "{log_entry.get('ip')}",
+        "source_ip": "{ip}",
         "anomaly_type": "<e.g., Brute Force, Directory Traversal, SQL Injection, Port Scan>",
         "confidence_score": <float between 0.0 and 1.0>,
-        "raw_evidence": "{log_entry.get('raw_evidence')}"
+        "raw_evidence": "{raw_evidence}"
     }}
     """
     

@@ -60,3 +60,19 @@ def get_all_incidents() -> List[Dict[str, Any]]:
     rows = cursor.fetchall()
     conn.close()
     return [dict(row) for row in rows]
+
+def clear_all_incidents():
+    """Deletes all historical threat records from the database."""
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM security_incidents")
+    conn.commit()
+    conn.close()
+
+def delete_single_incident(incident_id: int):
+    """Deletes a single specific threat from the database by its ID."""
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM security_incidents WHERE id = ?", (incident_id,))
+    conn.commit()
+    conn.close()

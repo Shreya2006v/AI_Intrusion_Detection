@@ -1,3 +1,4 @@
+import re
 from fastapi.responses import FileResponse
 from report_generator import create_pdf
 import os
@@ -5,8 +6,9 @@ import shutil
 from datetime import datetime
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
-from database import init_db, save_incident, get_all_incidents
+from database import init_db, save_incident, get_all_incidents, clear_all_incidents, delete_single_incident
 from log_parser import parse_and_filter_logs
 from ai_engine import analyze_anomaly, map_vulnerability, generate_mitigation
 
@@ -37,6 +39,18 @@ def health_check():
 def list_incidents():
     """Returns historical security incidents recorded in SQLite."""
     return get_all_incidents()
+
+@app.delete("/incidents")
+def clear_incidents():
+    """Wipes the database and resets the ledger."""
+    clear_all_incidents()
+    return {"status": "success", "message": "All historical threats have been cleared."}
+
+@app.delete("/incidents/{incident_id}")
+def delete_incident(incident_id: int):
+    """Deletes a specific individual threat from the ledger."""
+    delete_single_incident(incident_id)
+    return {"status": "success", "message": f"Incident {incident_id} deleted."}
 
 @app.post("/analyze-file")
 async def analyze_log_file(file: UploadFile = File(...)):
@@ -70,7 +84,7 @@ async def analyze_log_file(file: UploadFile = File(...)):
 
             # Prepare structured record
             incident_payload = {
-                "timestamp": log_entry.get("timestamp") or datetime.utcnow().isoformat(),
+                "timestamp": log_entry.get("timestamp") or datetime.utcnow().strftime('%d/%b/%Y:%H:%M:%S +0530'),
                 "source_ip": anomaly.source_ip,
                 "anomaly_type": anomaly.anomaly_type,
                 "confidence_score": anomaly.confidence_score,
@@ -114,3 +128,48 @@ def export_threat_report():
         filename=file_path, 
         media_type='application/pdf'
     )
+
+class LiveLogData(BaseModel):
+    raw_log_line: str
+
+@app.post("/analyze-live")
+async def analyze_live_traffic(data: LiveLogData):
+    """Receives a live log line, checks for threats, and processes via AI."""
+    
+    # 1. Quick inline regex to see if the live packet looks suspicious
+    suspicious_patterns = re.compile(r'(UNION|SELECT|INSERT|DELETE|DROP|<script>|%3C|%3E|\.\./|/etc/passwd|jndi:ldap)', re.IGNORECASE)
+    
+    if not suspicious_patterns.search(data.raw_log_line):
+        return {"status": "safe", "message": "Normal traffic ignored"}
+
+    # 2. Extract the IP and format as a dictionary so the AI Engine can read it
+    source_ip = data.raw_log_line.split(" ")[0]
+    log_dict = {
+        "ip": source_ip,
+        "raw_data": data.raw_log_line
+    }
+
+    # 3. Process the threat through the Groq AI Engine using the dictionary
+    anomaly_report = analyze_anomaly(log_dict)
+    
+    # 4. Filter by confidence score since AnomalyReport model lacks boolean flags
+    if anomaly_report.confidence_score > 0.5:     
+        vuln_mapping = map_vulnerability(anomaly_report)
+        mitigation = generate_mitigation(vuln_mapping)
+        
+        # 5. Store in SQLite Black Box Ledger
+        save_incident({
+            "timestamp": datetime.utcnow().strftime('%d/%b/%Y:%H:%M:%S +0530'),
+            "source_ip": anomaly_report.source_ip,
+            "anomaly_type": anomaly_report.anomaly_type,
+            "confidence_score": anomaly_report.confidence_score,
+            "cve_id": vuln_mapping.cve_id,
+            "severity_level": vuln_mapping.severity_level, 
+            "vulnerability_description": vuln_mapping.vulnerability_description,
+            "action_required": mitigation.action_required,
+            "firewall_rule": mitigation.firewall_rule_syntax,
+            "raw_evidence": anomaly_report.raw_evidence 
+        })
+        return {"status": "success", "processed_count": 1}
+
+    return {"status": "safe", "processed_count": 0}

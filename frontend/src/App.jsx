@@ -4,54 +4,44 @@ function App() {
   const [incidents, setIncidents] = useState([])
   const [file, setFile] = useState(null)
   const [isProcessing, setIsProcessing] = useState(false)
-  const [latestSessionCount, setLatestSessionCount] = useState(0) // Tracks new detections
+  const [latestSessionCount, setLatestSessionCount] = useState(0)
+  
+  // State for Filters
+  const [searchQuery, setSearchQuery] = useState("")
+  const [severityFilter, setSeverityFilter] = useState("All")
 
   useEffect(() => {
     fetchIncidents()
+    const interval = setInterval(() => { fetchIncidents() }, 5000)
+    return () => clearInterval(interval)
   }, [])
 
   const fetchIncidents = async () => {
     try {
       const response = await fetch('http://127.0.0.1:8000/incidents')
       const data = await response.json()
-      // Reverse the array so the newest database entries appear at the top
-      if (Array.isArray(data)) {
-        setIncidents(data.reverse())
-      }
+      if (Array.isArray(data)) setIncidents(data.reverse())
     } catch (error) {
       console.error("Error fetching incidents:", error)
     }
   }
 
-  const handleFileChange = (e) => {
-    if (e.target.files) {
-      setFile(e.target.files[0])
-    }
-  }
+  const handleFileChange = (e) => { if (e.target.files) setFile(e.target.files[0]) }
 
   const handleUpload = async () => {
     if (!file) return alert("Please select a log file first.")
-    
     setIsProcessing(true)
     const formData = new FormData()
     formData.append("file", file)
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/analyze-file', {
-        method: 'POST',
-        body: formData,
-      })
+      const response = await fetch('http://127.0.0.1:8000/analyze-file', { method: 'POST', body: formData })
       const result = await response.json()
-      
       if (result.status === "success") {
-        setLatestSessionCount(result.processed_count) // Save the count from this specific upload
-        alert(`Analysis Complete: ${result.processed_count} threats detected.`)
+        setLatestSessionCount(result.processed_count)
         fetchIncidents() 
-      } else {
-        alert(result.message || "Upload failed.")
-      }
+      } else alert(result.message || "Upload failed.")
     } catch (error) {
-      console.error("Error analyzing file:", error)
       alert("Error connecting to the backend.")
     } finally {
       setIsProcessing(false)
@@ -59,40 +49,144 @@ function App() {
     }
   }
 
-  // Split the data array into "New" and "Historical"
-  const latestThreats = incidents.slice(0, latestSessionCount)
-  const historicalThreats = incidents.slice(latestSessionCount)
+  const clearHistory = async () => {
+    if (!window.confirm("Permanently delete ALL threat history?")) return;
+    try {
+      const response = await fetch("http://127.0.0.1:8000/incidents", { method: "DELETE" });
+      if (response.ok) {
+        setIncidents([]); 
+        setLatestSessionCount(0);
+      }
+    } catch (error) { console.error("Failed to clear history:", error); }
+  }
 
-  // Reusable component for the threat cards to keep the code clean
-  const ThreatCard = ({ incident }) => (
-    <div className="bg-slate-800 rounded-lg p-6 border-l-4 border-red-500 shadow-md mb-6">
-      <div className="flex justify-between items-start mb-4">
-        <div>
-          <h3 className="text-lg font-bold text-red-400">{incident.anomaly_type} Detected</h3>
-          <p className="text-sm text-slate-400">Target IP: <span className="text-slate-200 font-mono">{incident.source_ip}</span> | Time: {incident.timestamp}</p>
+  const deleteSingleIncident = async (id) => {
+    if (!window.confirm("Delete this specific threat?")) return;
+    try {
+      const endpoint = id ? `http://127.0.0.1:8000/incidents/${id}` : null;
+      if (!endpoint) return alert("Database ID missing.");
+      
+      const response = await fetch(endpoint, { method: "DELETE" });
+      if (response.ok) fetchIncidents();
+    } catch (error) { console.error("Failed to delete incident:", error); }
+  }
+
+  // Filter Logic (Safely handles empty search box)
+  const filteredIncidents = incidents.filter(incident => {
+    const search = searchQuery.toLowerCase();
+    
+    const matchesSearch = !search || 
+      incident.source_ip?.toLowerCase().includes(search) || 
+      incident.anomaly_type?.toLowerCase().includes(search) ||
+      incident.cve_id?.toLowerCase().includes(search) ||
+      incident.vulnerability_description?.toLowerCase().includes(search) ||
+      incident.raw_evidence?.toLowerCase().includes(search);
+    
+    const matchesSeverity = severityFilter === "All" || incident.severity_level?.toLowerCase() === severityFilter.toLowerCase();
+    
+    return matchesSearch && matchesSeverity;
+  });
+
+  const latestThreats = filteredIncidents.slice(0, latestSessionCount)
+  const historicalThreats = filteredIncidents.slice(latestSessionCount)
+
+  const groupedHistoricalThreats = historicalThreats.reduce((groups, incident) => {
+    const dateString = incident.timestamp ? incident.timestamp.split(':')[0] : 'Unknown Date';
+    if (!groups[dateString]) groups[dateString] = [];
+    groups[dateString].push(incident);
+    return groups;
+  }, {});
+
+  // Threat Card Component
+  const ThreatCard = ({ incident }) => {
+    const [isExpanded, setIsExpanded] = useState(false);
+
+    return (
+      <div className="bg-slate-800 rounded-lg p-6 border-l-4 border-red-500 shadow-md mb-6 transition-all">
+        <div className="flex justify-between items-start mb-4">
+          <div>
+            <h3 className="text-lg font-bold text-red-400">{incident.anomaly_type} Detected</h3>
+            <p className="text-sm text-slate-400">Target IP: <span className="text-slate-200 font-mono">{incident.source_ip}</span> | Time: {incident.timestamp}</p>
+          </div>
+          <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
+            incident.severity_level?.toLowerCase() === 'critical' ? 'bg-red-900 text-red-200' : 
+            incident.severity_level?.toLowerCase() === 'high' ? 'bg-orange-900 text-orange-200' : 
+            'bg-yellow-900 text-yellow-200'
+          }`}>
+            {incident.severity_level || "UNKNOWN"}
+          </span>
         </div>
-        <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
-          incident.severity_level.toLowerCase() === 'critical' ? 'bg-red-900 text-red-200' : 
-          incident.severity_level.toLowerCase() === 'high' ? 'bg-orange-900 text-orange-200' : 
-          'bg-yellow-900 text-yellow-200'
-        }`}>
-          {incident.severity_level}
-        </span>
-      </div>
 
-      <div className="mb-4">
-        <p className="text-slate-300 text-sm"><strong className="text-white">Threat Profile:</strong> {incident.vulnerability_description}</p>
-        {incident.cve_id && <p className="text-slate-300 text-sm mt-1"><strong className="text-white">Known Vulnerability:</strong> {incident.cve_id}</p>}
-      </div>
+        <div className="mb-4">
+          <p className="text-slate-300 text-sm"><strong className="text-white">Threat Profile:</strong> {incident.vulnerability_description}</p>
+        </div>
 
-      <div className="bg-slate-900 p-4 rounded-md">
-        <p className="text-xs text-cyan-500 font-bold uppercase mb-2">Generated Mitigation Strategy ({incident.action_required})</p>
-        <code className="text-emerald-400 text-sm font-mono block">
-          {incident.firewall_rule}
-        </code>
+        {/* Action Bar */}
+        <div className="flex gap-2 mb-4 border-b border-slate-700 pb-4">
+          <button 
+            onClick={() => setIsExpanded(!isExpanded)}
+            className="text-xs bg-slate-700 hover:bg-cyan-600 text-white px-3 py-1.5 rounded transition-colors"
+          >
+            {isExpanded ? "Hide Details" : "Know More"}
+          </button>
+          <button 
+            onClick={() => navigator.clipboard.writeText(incident.source_ip)}
+            className="text-xs bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded transition-colors"
+          >
+            Copy IP
+          </button>
+          <button 
+            onClick={() => navigator.clipboard.writeText(incident.firewall_rule)}
+            className="text-xs bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded transition-colors"
+          >
+            Copy Rule
+          </button>
+          <button 
+            onClick={() => deleteSingleIncident(incident.id)}
+            className="text-xs bg-red-900/40 hover:bg-red-600 text-red-300 hover:text-white border border-red-800/50 px-3 py-1.5 rounded transition-colors ml-auto"
+          >
+            Delete Error
+          </button>
+        </div>
+
+        {/* Expanded "Know More" Section */}
+        {isExpanded && (
+          <div className="bg-slate-900/50 p-4 rounded-md mb-4 border border-slate-700">
+            <h4 className="text-cyan-400 text-sm font-bold mb-2">Deep Dive Analysis</h4>
+            <div className="grid gap-3">
+              <div>
+                <span className="text-xs text-slate-500 uppercase font-bold">CVE Identifier</span>
+                {incident.cve_id && incident.cve_id.toLowerCase() !== "null" ? (
+                  <p className="text-sm text-slate-300">
+                    {incident.cve_id} - <a href={`https://nvd.nist.gov/vuln/detail/${incident.cve_id}`} target="_blank" rel="noreferrer" className="text-cyan-500 hover:underline">View on NVD Directory ↗</a>
+                  </p>
+                ) : (
+                  <p className="text-sm text-slate-400 italic">No specific CVE assigned (Generic Attack Pattern)</p>
+                )}
+              </div>
+              <div>
+                <span className="text-xs text-slate-500 uppercase font-bold">Raw Packet Evidence</span>
+                <code className="block bg-black text-emerald-500 p-2 mt-1 rounded text-xs font-mono break-all">
+                  {incident.raw_evidence || "No raw data captured."}
+                </code>
+              </div>
+              <div>
+                <span className="text-xs text-slate-500 uppercase font-bold">AI Confidence Score</span>
+                <p className="text-sm text-slate-300">{(incident.confidence_score * 100).toFixed(1)}% Match</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="bg-slate-900 p-4 rounded-md">
+          <p className="text-xs text-cyan-500 font-bold uppercase mb-2">Generated Mitigation Strategy ({incident.action_required})</p>
+          <code className="text-emerald-400 text-sm font-mono block">
+            {incident.firewall_rule}
+          </code>
+        </div>
       </div>
-    </div>
-  )
+    )
+  }
 
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 p-8 font-sans">
@@ -104,67 +198,87 @@ function App() {
             <h1 className="text-3xl font-bold text-cyan-400">AI-Driven NIDS Dashboard</h1>
             <p className="text-slate-400 mt-2">Autonomous Network Intrusion Detection & Mitigation</p>
           </div>
-          <button 
-            onClick={() => window.open('http://127.0.0.1:8000/export-report', '_blank')}
-            className="bg-slate-700 hover:bg-cyan-600 text-white px-4 py-2 rounded-md font-medium text-sm transition-colors flex items-center gap-2"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-            Export PDF Report
-          </button>
+          
+          <div className="flex gap-3">
+            <button onClick={clearHistory} className="bg-red-900/40 hover:bg-red-700 text-red-200 hover:text-white border border-red-800 hover:border-red-600 px-4 py-2 rounded-md font-medium text-sm transition-colors flex items-center gap-2">
+              Clear History
+            </button>
+            <button onClick={() => window.open('http://127.0.0.1:8000/export-report', '_blank')} className="bg-slate-700 hover:bg-cyan-600 text-white px-4 py-2 rounded-md font-medium text-sm transition-colors flex items-center gap-2">
+              Export PDF
+            </button>
+          </div>
         </header>
 
         {/* Upload Section */}
-        <div className="bg-slate-800 p-6 rounded-lg mb-10 shadow-lg border border-slate-700">
+        <div className="bg-slate-800 p-6 rounded-lg mb-8 shadow-lg border border-slate-700">
           <h2 className="text-xl font-semibold mb-4 text-white">Log Ingestion Engine</h2>
           <div className="flex items-center gap-4">
-            <input 
-              type="file" 
-              onChange={handleFileChange} 
-              className="block w-full text-sm text-slate-400
-                file:mr-4 file:py-2 file:px-4
-                file:rounded-md file:border-0
-                file:text-sm file:font-semibold
-                file:bg-cyan-500 file:text-white
-                hover:file:bg-cyan-600 transition-colors"
-            />
-            <button 
-              onClick={handleUpload}
-              disabled={isProcessing}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-md font-medium transition-colors disabled:opacity-50 min-w-[180px]"
-            >
-              {isProcessing ? "Analyzing Logs..." : "Run AI Analysis"}
+            <input type="file" onChange={handleFileChange} className="block w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-cyan-500 file:text-white hover:file:bg-cyan-600 transition-colors"/>
+            <button onClick={handleUpload} disabled={isProcessing} className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-md font-medium transition-colors disabled:opacity-50 min-w-[180px]">
+              {isProcessing ? "Analyzing..." : "Run AI Analysis"}
             </button>
           </div>
         </div>
 
-        {/* Current Scan Results (Only shows if a file was just uploaded) */}
-        {latestSessionCount > 0 && (
+        {/* Filter & Search Bar */}
+        <div className="bg-slate-800 p-4 rounded-lg mb-8 shadow-md border border-slate-700 flex gap-4 items-center">
+          <div className="flex-1">
+            <input 
+              type="text" 
+              placeholder="Search by IP, Threat Type, or CVE..." 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-slate-900 text-white border border-slate-600 rounded px-4 py-2 text-sm focus:outline-none focus:border-cyan-500"
+            />
+          </div>
+          <div>
+            <select 
+              value={severityFilter}
+              onChange={(e) => setSeverityFilter(e.target.value)}
+              className="bg-slate-900 text-white border border-slate-600 rounded px-4 py-2 text-sm focus:outline-none focus:border-cyan-500"
+            >
+              <option value="All">All Severities</option>
+              <option value="Critical">Critical</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Current Scan Results */}
+        {latestSessionCount > 0 && latestThreats.length > 0 && (
           <div className="mb-12">
-            <h2 className="text-2xl font-semibold mb-4 border-b border-red-500 pb-2 text-red-400 flex items-center gap-2">
-              🚨 Current Scan Results ({latestSessionCount} Threats Found)
+            <h2 className="text-2xl font-semibold mb-4 border-b border-red-500 pb-2 text-red-400">
+              🚨 Current Scan Results
             </h2>
             <div className="grid gap-2">
-              {latestThreats.map((incident, index) => (
-                <ThreatCard key={`latest-${index}`} incident={incident} />
-              ))}
+              {latestThreats.map((incident, index) => <ThreatCard key={`latest-${index}`} incident={incident} />)}
             </div>
           </div>
         )}
 
-        {/* Historical Ledger */}
+        {/* Historical Ledger - Grouped by Date */}
         <div>
-          <h2 className="text-2xl font-semibold mb-4 border-b border-slate-700 pb-2 text-slate-300">
+          <h2 className="text-2xl font-semibold mb-6 border-b border-slate-700 pb-2 text-slate-300">
             Historical Threat Ledger
           </h2>
           
-          {historicalThreats.length === 0 ? (
-            <p className="text-slate-500 italic">No historical threats recorded in the database.</p>
+          {Object.keys(groupedHistoricalThreats).length === 0 ? (
+            <p className="text-slate-500 italic">No threats match your current filters.</p>
           ) : (
-            <div className="grid gap-2 opacity-80">
-              {historicalThreats.map((incident, index) => (
-                <ThreatCard key={`history-${index}`} incident={incident} />
+            <div className="opacity-95">
+              {Object.keys(groupedHistoricalThreats).map(date => (
+                <div key={date} className="mb-8">
+                  <h3 className="text-lg font-bold text-slate-400 border-b border-slate-700/50 pb-2 mb-4">
+                    Threats Detected: {date}
+                  </h3>
+                  <div className="grid gap-2">
+                    {groupedHistoricalThreats[date].map((incident, index) => (
+                      <ThreatCard key={`history-${date}-${index}`} incident={incident} />
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           )}
