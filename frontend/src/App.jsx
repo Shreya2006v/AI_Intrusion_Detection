@@ -94,7 +94,7 @@ function App() {
 
   const fetchIncidents = async () => {
     try {
-      const response = await fetch('http://127.0.0.1:8000/incidents')
+      const response = await fetch('http://127.0.0.1:5000/incidents')
       const data = await response.json()
       if (Array.isArray(data)) setIncidents(data.reverse())
     } catch (error) {
@@ -111,7 +111,7 @@ function App() {
     formData.append("file", file)
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/analyze-file', { method: 'POST', body: formData })
+      const response = await fetch('http://127.0.0.1:5000/analyze-file', { method: 'POST', body: formData })
       const result = await response.json()
       if (result.status === "success") {
         setLatestSessionCount(result.processed_count)
@@ -128,7 +128,7 @@ function App() {
   const clearHistory = async () => {
     if (!window.confirm("Permanently delete ALL threat history?")) return;
     try {
-      const response = await fetch("http://127.0.0.1:8000/incidents", { method: "DELETE" });
+      const response = await fetch("http://127.0.0.1:5000/incidents", { method: "DELETE" });
       if (response.ok) {
         setIncidents([]); 
         setLatestSessionCount(0);
@@ -139,7 +139,7 @@ function App() {
   const deleteSingleIncident = async (id) => {
     if (!window.confirm("Delete this specific threat?")) return;
     try {
-      const endpoint = id ? `http://127.0.0.1:8000/incidents/${id}` : null;
+      const endpoint = id ? `http://127.0.0.1:5000/incidents/${id}` : null;
       if (!endpoint) return alert("Database ID missing.");
       
       const response = await fetch(endpoint, { method: "DELETE" });
@@ -290,7 +290,7 @@ function App() {
             <button onClick={clearHistory} className="bg-red-900/40 hover:bg-red-700 text-red-200 hover:text-white border border-red-800 hover:border-red-600 px-4 py-2 rounded-md font-medium text-sm transition-colors flex items-center gap-2">
               Clear History
             </button>
-            <button onClick={() => window.open('http://127.0.0.1:8000/export-report', '_blank')} className="bg-slate-700 hover:bg-cyan-600 text-white px-4 py-2 rounded-md font-medium text-sm transition-colors flex items-center gap-2">
+            <button onClick={() => window.open('http://127.0.0.1:5000/export-report', '_blank')} className="bg-slate-700 hover:bg-cyan-600 text-white px-4 py-2 rounded-md font-medium text-sm transition-colors flex items-center gap-2">
               Export PDF
             </button>
           </div>

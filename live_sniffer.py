@@ -5,7 +5,7 @@ from scapy.config import conf
 import requests
 from datetime import datetime
 
-BACKEND_URL = "http://127.0.0.1:8000/analyze-live"
+BACKEND_URL = "http://127.0.0.1:5000/analyze-live"
 
 def process_packet(packet):
     if packet.haslayer(IP) and packet.haslayer(TCP) and packet.haslayer(Raw):
@@ -33,7 +33,7 @@ def process_packet(packet):
                 print(f"❌ Failed to reach backend: {e}")
 
 print("🛡️ Starting AI-NIDS Live Network Sniffer...")
-print("Listening for HTTP traffic on port 8000 (Loopback). Press Ctrl+C to stop.")
+print("Listening for HTTP traffic on port 5000 (Loopback). Press Ctrl+C to stop.")
 
 # Sniff TCP traffic specifically on standard HTTP ports on the Loopback interface
-sniff(filter="tcp port 8000", iface=conf.loopback_name, prn=process_packet, store=False)
+sniff(filter="tcp port 5000", iface=conf.loopback_name, prn=process_packet, store=False)
