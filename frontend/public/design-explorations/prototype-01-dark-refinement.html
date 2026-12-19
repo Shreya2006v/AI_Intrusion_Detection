@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>Prototype 01 · Enhanced Dark Computational Universe — Evidence-Driven Log IDS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #070b12;
+        --panel: rgba(11, 16, 26, 0.9);
+        --border: rgba(148, 163, 184, 0.18);
+        --border-strong: rgba(56, 189, 248, 0.45);
+        --text: #eef2f6;
+        --text-muted: #94a3b8;
+        --cyan: #38bdf8;
+        --blue: #3b82f6;
+        --amber: #f59e0b;
+        --slate: #64748b;
+        --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+        --font-mono: "JetBrains Mono", ui-monospace, monospace;
+      }
+
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body, #root {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-sans);
+        font-size: 13px;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--cyan);
+        outline-offset: 2px;
+      }
+      .mono { font-family: var(--font-mono); }
+      .tabular { font-variant-numeric: tabular-nums; }
+
+      .hud-top {
+        position: fixed;
+        top: 16px;
+        left: 20px;
+        right: 20px;
+        z-index: 10;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        pointer-events: none;
+      }
+      .hud-brand {
+        pointer-events: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .hud-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .hud-sub {
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+      .hud-actions {
+        pointer-events: auto;
+        display: flex;
+        gap: 8px;
+      }
+      .pill-btn {
+        min-height: 32px;
+        padding: 5px 11px;
+        border-radius: 6px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        color: var(--text-muted);
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+        transition: border-color 150ms ease, color 150ms ease;
+      }
+      .pill-btn:hover { border-color: var(--border-strong); color: var(--text); }
+      .pill-btn[aria-pressed="true"] { border-color: var(--cyan); color: var(--text); }
+
+      .hud-bottom {
+        position: fixed;
+        bottom: 18px;
+        left: 20px;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        pointer-events: none;
+      }
+      .filter-row {
+        pointer-events: auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .hint-line { font-size: 11px; color: var(--text-muted); }
+
+      .inspector {
+        position: fixed;
+        top: 66px;
+        right: 20px;
+        z-index: 10;
+        width: 344px;
+        max-height: calc(100vh - 92px);
+        overflow-y: auto;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .inspector-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .sev-tag {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 4px;
+        border: 1px solid currentColor;
+      }
+      .inspector-title {
+        margin: 6px 0 2px;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      .kv-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        padding: 10px 0;
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+      }
+      .kv-k { font-size: 11px; color: var(--text-muted); }
+      .kv-v { font-size: 12px; color: var(--text); margin-top: 2px; word-break: break-all; }
+      .bar-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+      .bar-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); }
+      .bar-track { height: 4px; background: rgba(148, 163, 184, 0.16); border-radius: 2px; overflow: hidden; }
+      .bar-fill { height: 100%; border-radius: 2px; }
+      .span-box {
+        padding: 8px 10px;
+        background: rgba(5, 8, 14, 0.85);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: #cbd5e1;
+        word-break: break-all;
+      }
+
+      @media (max-width: 767px) {
+        .hud-top { top: 12px; left: 14px; right: 14px; }
+        .hud-bottom { bottom: 12px; left: 14px; right: 14px; }
+        .hint-line { display: none; }
+        .inspector {
+          top: auto;
+          right: 12px;
+          left: 12px;
+          bottom: 56px;
+          width: auto;
+          max-height: 43vh;
+          padding: 14px;
+        }
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://esm.sh/react@19.1.0",
+          "react/jsx-runtime": "https://esm.sh/react@19.1.0/jsx-runtime",
+          "react-dom": "https://esm.sh/react-dom@19.1.0",
+          "react-dom/client": "https://esm.sh/react-dom@19.1.0/client",
+          "three": "https://esm.sh/three@0.175.0",
+          "three/addons/": "https://esm.sh/three@0.175.0/examples/jsm/",
+          "@react-three/fiber": "https://esm.sh/@react-three/fiber@9.1.2?external=react,react-dom,three"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script type="module">
+      import React, { useEffect, useMemo, useRef, useState } from "react";
+      import { createRoot } from "react-dom/client";
+      import * as THREE from "three";
+      import { Canvas, extend, useFrame, useThree } from "@react-three/fiber";
+      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+      extend({ OrbitControls });
+      const h = React.createElement;
+
+      const SAMPLE_INCIDENTS = [
+        {
+          id: "INC-0041",
+          title: "SQL Injection Probe on Login Endpoint",
+          severity: "Critical",
+          score: 91,
+          rule: "RULE-001",
+          ip: "203.0.113.42",
+          service: "auth-gateway",
+          events: 14,
+          paths: 6,
+          breakdown: { base: 38, freq: 22, resp: 5, path: 26 },
+          span: "username=admin' UNION SELECT 1,password_hash,3 FROM users--",
+          pos: [-4.2, 0, 1.4],
+        },
+        {
+          id: "INC-0036",
+          title: "Authentication Failure Burst",
+          severity: "High",
+          score: 74,
+          rule: "RULE-004A",
+          ip: "203.0.113.42",
+          service: "auth-gateway",
+          events: 42,
+          paths: 2,
+          breakdown: { base: 30, freq: 25, resp: 5, path: 14 },
+          span: "POST /oauth/token -> 401 (x42)",
+          pos: [-5.8, 0, -1.2],
+        },
+        {
+          id: "INC-0039",
+          title: "Path Traversal Targeting /etc/passwd",
+          severity: "Critical",
+          score: 84,
+          rule: "RULE-003",
+          ip: "198.51.100.77",
+          service: "static-edge",
+          events: 9,
+          paths: 5,
+          breakdown: { base: 35, freq: 18, resp: 4, path: 27 },
+          span: "/assets/..%2f..%2f..%2fetc/passwd",
+          pos: [0.4, 0, -6.4],
+        },
+        {
+          id: "INC-0033",
+          title: "Reflected XSS Probe in Search Query",
+          severity: "High",
+          score: 66,
+          rule: "RULE-002",
+          ip: "192.0.2.15",
+          service: "web-portal",
+          events: 6,
+          paths: 3,
+          breakdown: { base: 30, freq: 14, resp: 4, path: 18 },
+          span: "q=<svg onload=alert(document.domain)>",
+          pos: [4.8, 0, 0.8],
+        },
+        {
+          id: "INC-0029",
+          title: "Directory & Admin Path Enumeration",
+          severity: "Medium",
+          score: 52,
+          rule: "RULE-005",
+          ip: "198.51.100.204",
+          service: "web-portal",
+          events: 27,
+          paths: 24,
+          breakdown: { base: 20, freq: 15, resp: 0, path: 17 },
+          span: "24 distinct sensitive paths -> 404",
+          pos: [6.4, 0, -1.8],
+        },
+        {
+          id: "INC-0024",
+          title: "Elevated Auth Request Burst",
+          severity: "Low",
+          score: 28,
+          rule: "RULE-004B",
+          ip: "10.24.8.14",
+          service: "internal-api",
+          events: 19,
+          paths: 1,
+          breakdown: { base: 12, freq: 10, resp: 2, path: 4 },
+          span: "POST /api/v1/auth/verify (19 req / 72s)",
+          pos: [-1.4, 0, -7.8],
+        },
+      ];
+
+      const SEV_COLORS = {
+        Critical: "#f59e0b",
+        High: "#3b82f6",
+        Medium: "#38bdf8",
+        Low: "#64748b",
+      };
+
+      const DEFAULT_CAM = new THREE.Vector3(9.4, 8.0, 14.8);
+      const DEFAULT_TARGET = new THREE.Vector3(0.2, -0.2, -2.6);
+
+      function CameraController({ selectedIncident, resetToken }) {
+        const { camera, gl, size } = useThree();
+        const controlsRef = useRef(null);
+        const args = useMemo(() => [camera, gl.domElement], [camera, gl.domElement]);
+
+        const desiredCam = useRef(DEFAULT_CAM.clone());
+        const desiredTarget = useRef(DEFAULT_TARGET.clone());
+        const transitioning = useRef(false);
+
+        useEffect(() => {
+          const ctrl = controlsRef.current;
+          if (!ctrl) return;
+          ctrl.target.copy(DEFAULT_TARGET);
+          ctrl.update();
+          const stopTransition = () => {
+            transitioning.current = false;
+          };
+          ctrl.addEventListener("start", stopTransition);
+          return () => ctrl.removeEventListener("start", stopTransition);
+        }, []);
+
+        useEffect(() => {
+          if (selectedIncident) {
+            const p = new THREE.Vector3(...selectedIncident.pos);
+            const isMobile = size.width < 768;
+            const targetOffset = isMobile ? new THREE.Vector3(0, -0.4, 0) : new THREE.Vector3(1.5, 0.7, 0);
+            desiredTarget.current.copy(p).add(targetOffset);
+            desiredCam.current.copy(p).add(new THREE.Vector3(4.8, 4.4, 7.6));
+            transitioning.current = true;
+          }
+        }, [selectedIncident, size.width]);
+
+        useEffect(() => {
+          if (resetToken > 0) {
+            desiredTarget.current.copy(DEFAULT_TARGET);
+            desiredCam.current.copy(DEFAULT_CAM);
+            transitioning.current = true;
+          }
+        }, [resetToken]);
+
+        useFrame((_, delta) => {
+          const ctrl = controlsRef.current;
+          if (!ctrl) return;
+          if (transitioning.current) {
+            const alpha = Math.min(1, delta * 3.8);
+            camera.position.lerp(desiredCam.current, alpha);
+            ctrl.target.lerp(desiredTarget.current, alpha);
+            if (camera.position.distanceTo(desiredCam.current) < 0.06) {
+              transitioning.current = false;
+            }
+          }
+          ctrl.update();
+        });
+
+        return h("orbitControls", {
+          ref: controlsRef,
+          args,
+          enableDamping: true,
+          dampingFactor: 0.06,
+          enablePan: true,
+          minDistance: 4.5,
+          maxDistance: 30,
+          maxPolarAngle: Math.PI / 2 - 0.06,
+        });
+      }
+
+      /* Illuminated instanced architectural columns with clear silhouette contrast */
+      function ComputationalCityscape() {
+        const meshRef = useRef(null);
+        const blocks = useMemo(() => {
+          const list = [];
+          const sectors = [
+            { cx: -5.0, cz: 0.0, sx: 4.4, sz: 4.8, count: 24, maxH: 2.2 },
+            { cx: 5.5, cz: -0.4, sx: 4.4, sz: 4.8, count: 24, maxH: 1.9 },
+            { cx: -0.5, cz: -7.2, sx: 6.4, sz: 4.2, count: 28, maxH: 3.1 },
+            { cx: 0.0, cz: -13.5, sx: 22.0, sz: 5.5, count: 32, maxH: 4.0 },
+          ];
+          let seed = 17;
+          const rand = () => {
+            seed = (seed * 16807) % 2147483647;
+            return (seed - 1) / 2147483646;
+          };
+          for (const sec of sectors) {
+            for (let i = 0; i < sec.count; i++) {
+              const x = sec.cx + (rand() - 0.5) * sec.sx;
+              const z = sec.cz + (rand() - 0.5) * sec.sz;
+              const w = 0.28 + rand() * 0.55;
+              const d = 0.28 + rand() * 0.55;
+              const bh = 0.4 + rand() * sec.maxH;
+              list.push({ x, z, w, d, bh });
+            }
+          }
+          return list;
+        }, []);
+
+        useEffect(() => {
+          const inst = meshRef.current;
+          if (!inst) return;
+          const dummy = new THREE.Object3D();
+          blocks.forEach((b, idx) => {
+            dummy.position.set(b.x, b.bh / 2 - 1.2, b.z);
+            dummy.scale.set(b.w, b.bh, b.d);
+            dummy.updateMatrix();
+            inst.setMatrixAt(idx, dummy.matrix);
+          });
+          inst.instanceMatrix.needsUpdate = true;
+        }, [blocks]);
+
+        return h(
+          "instancedMesh",
+          { ref: meshRef, args: [undefined, undefined, blocks.length], castShadow: true, receiveShadow: true },
+          h("boxGeometry", { args: [1, 1, 1] }),
+          h("meshStandardMaterial", {
+            color: "#1b2b44",
+            emissive: "#0d1f38",
+            emissiveIntensity: 0.28,
+            metalness: 0.62,
+            roughness: 0.34,
+          })
+        );
+      }
+
+      /* Layered district platforms, glass shielding fins, and dual-layer conduits */
+      function InfrastructureAndConduits() {
+        const platforms = [
+          { pos: [-5.0, -1.25, 0.0], size: [5.6, 0.16, 5.8], edge: "#3b82f6" },
+          { pos: [5.5, -1.25, -0.4], size: [5.6, 0.16, 5.8], edge: "#38bdf8" },
+          { pos: [-0.5, -1.25, -7.2], size: [7.8, 0.16, 5.2], edge: "#60a5fa" },
+        ];
+
+        const conduits = [
+          { pos: [0.25, -1.16, -0.2], size: [5.4, 0.04, 0.12], trace: [5.4, 0.02, 0.04], color: "#38bdf8" },
+          { pos: [-2.75, -1.16, -3.6], size: [0.12, 0.04, 7.2], trace: [0.04, 0.02, 7.2], color: "#3b82f6" },
+          { pos: [2.5, -1.16, -3.8], size: [0.12, 0.04, 6.8], trace: [0.04, 0.02, 6.8], color: "#0ea5e9" },
+        ];
+
+        const junctions = [
+          [-2.2, -1.13, -0.2],
+          [2.7, -1.13, -0.2],
+          [-2.75, -1.13, -4.6],
+          [2.5, -1.13, -4.6],
+        ];
+
+        return h(
+          "group",
+          null,
+          /* Matte dark slate terrain floor */
+          h(
+            "mesh",
+            { rotation: [-Math.PI / 2, 0, 0], position: [0, -1.34, -4], receiveShadow: true },
+            h("planeGeometry", { args: [96, 96] }),
+            h("meshStandardMaterial", { color: "#0b121e", metalness: 0.35, roughness: 0.78 })
+          ),
+          h("gridHelper", { args: [64, 48, "#1e3a5f", "#112238"], position: [0, -1.33, -4] }),
+
+          /* Architectural sector slabs + translucent glass perimeter fins */
+          platforms.map((p, idx) =>
+            h(
+              "group",
+              { key: idx, position: p.pos },
+              h(
+                "mesh",
+                { receiveShadow: true, castShadow: true },
+                h("boxGeometry", { args: p.size }),
+                h("meshStandardMaterial", { color: "#142136", metalness: 0.58, roughness: 0.42 })
+              ),
+              h(
+                "mesh",
+                { position: [0, p.size[1] / 2 + 0.01, 0] },
+                h("boxGeometry", { args: [p.size[0], 0.015, p.size[2]] }),
+                h("meshBasicMaterial", { color: p.edge, wireframe: true, transparent: true, opacity: 0.45 })
+              ),
+              h(
+                "mesh",
+                { position: [0, 0.25, -p.size[2] / 2 + 0.06] },
+                h("boxGeometry", { args: [p.size[0] * 0.72, 0.42, 0.04] }),
+                h("meshPhysicalMaterial", {
+                  color: "#7dd3fc",
+                  transparent: true,
+                  opacity: 0.16,
+                  roughness: 0.15,
+                  metalness: 0.1,
+                })
+              )
+            )
+          ),
+
+          /* Dual-layer illuminated conduit pathways */
+          conduits.map((c, idx) =>
+            h(
+              "group",
+              { key: `cond-${idx}`, position: c.pos },
+              h(
+                "mesh",
+                { receiveShadow: true },
+                h("boxGeometry", { args: c.size }),
+                h("meshStandardMaterial", { color: "#17253b", metalness: 0.7, roughness: 0.35 })
+              ),
+              h(
+                "mesh",
+                { position: [0, 0.025, 0] },
+                h("boxGeometry", { args: c.trace }),
+                h("meshStandardMaterial", {
+                  color: c.color,
+                  emissive: c.color,
+                  emissiveIntensity: 0.65,
+                  roughness: 0.25,
+                })
+              )
+            )
+          ),
+
+          /* Conduit junction nodes */
+          junctions.map((j, idx) =>
+            h(
+              "mesh",
+              { key: `junc-${idx}`, position: j },
+              h("cylinderGeometry", { args: [0.22, 0.26, 0.08, 16] }),
+              h("meshStandardMaterial", {
+                color: "#1e3a5f",
+                emissive: "#38bdf8",
+                emissiveIntensity: 0.35,
+                metalness: 0.7,
+                roughness: 0.3,
+              })
+            )
+          )
+        );
+      }
+
+      /* Integrated architectural anomaly pylon anchored to its sector */
+      function IncidentPylon({ incident, isSelected, isDimmed, onSelect }) {
+        const beaconRef = useRef(null);
+        const [hovered, setHovered] = useState(false);
+        const color = SEV_COLORS[incident.severity];
+        const pylonHeight = 1.4 + (incident.score / 100) * 2.2;
+
+        useEffect(() => {
+          document.body.style.cursor = hovered ? "pointer" : "auto";
+          return () => {
+            document.body.style.cursor = "auto";
+          };
+        }, [hovered]);
+
+        useFrame((_, delta) => {
+          if (beaconRef.current && isSelected) {
+            beaconRef.current.rotation.y += delta * 0.6;
+          }
+        });
+
+        const [x, , z] = incident.pos;
+
+        return h(
+          "group",
+          { position: [x, -1.16, z] },
+          h(
+            "mesh",
+            { position: [0, 0.09, 0], castShadow: true, receiveShadow: true },
+            h("boxGeometry", { args: [0.9, 0.18, 0.9] }),
+            h("meshStandardMaterial", { color: "#1c2b42", metalness: 0.72, roughness: 0.32 })
+          ),
+
+          h(
+            "mesh",
+            {
+              position: [0, pylonHeight / 2 + 0.18, 0],
+              castShadow: true,
+              onClick: (e) => {
+                e.stopPropagation();
+                onSelect(incident.id);
+              },
+              onPointerOver: (e) => {
+                e.stopPropagation();
+                setHovered(true);
+              },
+              onPointerOut: () => setHovered(false),
+            },
+            h("boxGeometry", { args: [0.4, pylonHeight, 0.4] }),
+            h("meshStandardMaterial", {
+              color: isDimmed ? "#1e293b" : "#152236",
+              emissive: color,
+              emissiveIntensity: isDimmed ? 0.04 : isSelected ? 0.65 : hovered ? 0.45 : 0.3,
+              metalness: 0.75,
+              roughness: 0.24,
+              transparent: isDimmed,
+              opacity: isDimmed ? 0.35 : 1,
+            })
+          ),
+
+          h(
+            "mesh",
+            { position: [0, pylonHeight / 2 + 0.18, 0] },
+            h("boxGeometry", { args: [0.58, pylonHeight + 0.12, 0.58] }),
+            h("meshBasicMaterial", {
+              color,
+              wireframe: true,
+              transparent: true,
+              opacity: isDimmed ? 0.08 : isSelected ? 0.85 : 0.36,
+            })
+          ),
+
+          h(
+            "mesh",
+            { ref: beaconRef, position: [0, pylonHeight + 0.44, 0] },
+            h("boxGeometry", { args: [0.24, 0.24, 0.24] }),
+            h("meshBasicMaterial", { color, transparent: true, opacity: isDimmed ? 0.15 : 0.95 })
+          ),
+
+          isSelected &&
+            h(
+              "mesh",
+              { position: [0, pylonHeight + 2.4, 0] },
+              h("cylinderGeometry", { args: [0.02, 0.14, 4.2, 14, 1, true] }),
+              h("meshBasicMaterial", {
+                color,
+                transparent: true,
+                opacity: 0.24,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+              })
+            )
+        );
+      }
+
+      function AtmosphericDust() {
+        const positions = useMemo(() => {
+          const count = 360;
+          const arr = new Float32Array(count * 3);
+          for (let i = 0; i < count; i++) {
+            arr[i * 3] = (((i * 97) % 100) / 100 - 0.5) * 36;
+            arr[i * 3 + 1] = (((i * 53) % 100) / 100) * 10 - 0.8;
+            arr[i * 3 + 2] = (((i * 131) % 100) / 100 - 0.5) * 36 - 4;
+          }
+          return arr;
+        }, []);
+
+        return h(
+          "points",
+          null,
+          h("bufferGeometry", null, h("bufferAttribute", { attach: "attributes-position", args: [positions, 3] })),
+          h("pointsMaterial", { color: "#bae6fd", size: 0.045, transparent: true, opacity: 0.35, sizeAttenuation: true })
+        );
+      }
+
+      function App() {
+        const [severityFilter, setSeverityFilter] = useState("");
+        const [selectedId, setSelectedId] = useState(null);
+        const [resetToken, setResetToken] = useState(0);
+
+        const selectedIncident = useMemo(
+          () => SAMPLE_INCIDENTS.find((i) => i.id === selectedId) || null,
+          [selectedId]
+        );
+
+        return h(
+          React.Fragment,
+          null,
+          h(
+            Canvas,
+            {
+              shadows: "percentage",
+              dpr: [1, 2],
+              camera: { position: [DEFAULT_CAM.x, DEFAULT_CAM.y, DEFAULT_CAM.z], fov: 44, near: 0.1, far: 140 },
+              gl: { antialias: true, powerPreference: "high-performance" },
+              onPointerMissed: (e) => {
+                if (e.delta <= 3) setSelectedId(null);
+              },
+            },
+            h("color", { attach: "background", args: ["#070b12"] }),
+            h("fogExp2", { attach: "fog", args: ["#070b12", 0.019] }),
+            h("hemisphereLight", { args: ["#93c5fd", "#111827", 0.85] }),
+            h("ambientLight", { intensity: 0.35, color: "#1e293b" }),
+            h("directionalLight", {
+              position: [12, 18, 12],
+              intensity: 1.9,
+              color: "#bae6fd",
+              castShadow: true,
+              "shadow-mapSize": [1024, 1024],
+              "shadow-camera-near": 1,
+              "shadow-camera-far": 50,
+              "shadow-camera-left": -16,
+              "shadow-camera-right": 16,
+              "shadow-camera-top": 16,
+              "shadow-camera-bottom": -16,
+            }),
+            h("directionalLight", { position: [-14, 10, -12], intensity: 1.25, color: "#3b82f6" }),
+            h("pointLight", { position: [-4.5, 3.0, 1.0], intensity: 1.3, distance: 14, color: "#f59e0b" }),
+            h("pointLight", { position: [5.2, 3.2, -0.4], intensity: 1.3, distance: 14, color: "#38bdf8" }),
+            h("pointLight", { position: [-0.5, 3.6, -7.2], intensity: 1.4, distance: 16, color: "#60a5fa" }),
+            h(InfrastructureAndConduits),
+            h(ComputationalCityscape),
+            h(AtmosphericDust),
+            SAMPLE_INCIDENTS.map((inc) =>
+              h(IncidentPylon, {
+                key: inc.id,
+                incident: inc,
+                isSelected: selectedId === inc.id,
+                isDimmed: Boolean(severityFilter && inc.severity !== severityFilter),
+                onSelect: setSelectedId,
+              })
+            ),
+            h(CameraController, { selectedIncident, resetToken })
+          ),
+
+          h(
+            "header",
+            { className: "hud-top" },
+            h(
+              "div",
+              { className: "hud-brand" },
+              h("h1", { className: "hud-title" }, "Evidence-Driven Log IDS"),
+              h("div", { className: "hud-sub" }, "Prototype 01 · Enhanced Dark Universe · Illustrative Sample Data")
+            ),
+            h(
+              "div",
+              { className: "hud-actions" },
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "pill-btn",
+                  onClick: () => {
+                    setSelectedId(null);
+                    setResetToken((n) => n + 1);
+                  },
+                },
+                "Reset View"
+              )
+            )
+          ),
+
+          h(
+            "div",
+            { className: "hud-bottom" },
+            h(
+              "div",
+              { className: "filter-row", role: "group", "aria-label": "Severity filter" },
+              ["", "Critical", "High", "Medium", "Low"].map((sev) =>
+                h(
+                  "button",
+                  {
+                    key: sev || "all",
+                    type: "button",
+                    className: "pill-btn",
+                    "aria-pressed": severityFilter === sev,
+                    onClick: () => setSeverityFilter(sev),
+                  },
+                  sev || "All"
+                )
+              )
+            ),
+            h("div", { className: "hint-line" }, "Drag to orbit · Right-drag to pan · Scroll to zoom · Click any anomaly pylon")
+          ),
+
+          selectedIncident &&
+            h(
+              "aside",
+              { className: "inspector", "aria-label": "Incident Investigation" },
+              h(
+                "div",
+                { className: "inspector-head" },
+                h(
+                  "div",
+                  null,
+                  h(
+                    "div",
+                    { style: { display: "flex", alignItems: "center", gap: "8px" } },
+                    h("span", { className: "sev-tag", style: { color: SEV_COLORS[selectedIncident.severity] } }, selectedIncident.severity),
+                    h("span", { className: "mono tabular", style: { fontSize: "12px" } }, `Score ${selectedIncident.score}/100`)
+                  ),
+                  h("h2", { className: "inspector-title" }, selectedIncident.title),
+                  h("div", { className: "mono", style: { fontSize: "11px", color: "var(--text-muted)" } }, `${selectedIncident.id} · ${selectedIncident.rule}`)
+                ),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "pill-btn",
+                    style: { minHeight: "28px", padding: "3px 9px" },
+                    onClick: () => setSelectedId(null),
+                  },
+                  "Close"
+                )
+              ),
+              h(
+                "div",
+                { className: "kv-grid" },
+                h("div", null, h("div", { className: "kv-k" }, "Source IP"), h("div", { className: "kv-v mono" }, selectedIncident.ip)),
+                h("div", null, h("div", { className: "kv-k" }, "Target Sector"), h("div", { className: "kv-v mono" }, selectedIncident.service)),
+                h("div", null, h("div", { className: "kv-k" }, "Events"), h("div", { className: "kv-v tabular" }, `${selectedIncident.events} events`)),
+                h("div", null, h("div", { className: "kv-k" }, "Distinct Paths"), h("div", { className: "kv-v tabular" }, `${selectedIncident.paths} paths`))
+              ),
+              h(
+                "div",
+                null,
+                [
+                  ["Rule Base Weight", selectedIncident.breakdown.base, 40],
+                  ["Event Frequency", selectedIncident.breakdown.freq, 25],
+                  ["Response Context", selectedIncident.breakdown.resp, 5],
+                  ["Path Breadth", selectedIncident.breakdown.path, 30],
+                ].map(([label, val, max]) =>
+                  h(
+                    "div",
+                    { key: label, className: "bar-row" },
+                    h("div", { className: "bar-head" }, h("span", null, label), h("span", { className: "mono tabular" }, `${val} / ${max}`)),
+                    h(
+                      "div",
+                      { className: "bar-track" },
+                      h("div", { className: "bar-fill", style: { width: `${Math.round((val / max) * 100)}%`, background: SEV_COLORS[selectedIncident.severity] } })
+                    )
+                  )
+                )
+              ),
+              h(
+                "div",
+                null,
+                h("div", { className: "kv-k", style: { marginBottom: "5px" } }, "Matched Evidence Span"),
+                h("div", { className: "span-box" }, selectedIncident.span)
+              )
+            )
+        );
+      }
+
+      createRoot(document.getElementById("root")).render(h(App));
+    </script>
+  </body>
+</html>

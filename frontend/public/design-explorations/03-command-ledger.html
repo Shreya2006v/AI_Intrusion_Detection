@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>03 · Precision Graphite Workbench — IDS Design Exploration</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-canvas: #111315;
+        --bg-panel: #171a1e;
+        --bg-elevated: #1e2228;
+        --bg-selected: #1e2938;
+
+        --border: #282d35;
+        --border-strong: #373e49;
+
+        --text-primary: #e4e7eb;
+        --text-secondary: #9aa2ad;
+        --text-muted: #78818d;
+
+        --focus-steel: #60a5fa;
+        --sev-critical: #e05252;
+        --sev-high: #d97736;
+        --sev-medium: #c99a2e;
+        --sev-low: #8b949e;
+        --ok: #46a758;
+
+        --font-sans: "Fira Sans", -apple-system, sans-serif;
+        --font-mono: "Fira Code", ui-monospace, monospace;
+      }
+
+      *, *::before, *::after { box-sizing: border-box; }
+      html {
+        color-scheme: dark;
+        background: var(--bg-canvas);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      body {
+        margin: 0;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .mono { font-family: var(--font-mono); }
+      .tabular { font-variant-numeric: tabular-nums; }
+      button, input, select { font: inherit; color: inherit; }
+      button { cursor: pointer; }
+      button:focus-visible, input:focus-visible, select:focus-visible {
+        outline: 2px solid var(--focus-steel);
+        outline-offset: 1px;
+      }
+
+      /* Top Utility Bar */
+      .topbar {
+        height: 44px;
+        padding: 0 16px;
+        background: var(--bg-panel);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-shrink: 0;
+      }
+      .topbar-left { display: flex; align-items: center; gap: 10px; }
+      .topbar-title { margin: 0; font-size: 13px; font-weight: 600; }
+      .tag {
+        font-size: 11px;
+        padding: 1px 6px;
+        border: 1px solid var(--border-strong);
+        background: var(--bg-elevated);
+        color: var(--text-secondary);
+        border-radius: 3px;
+      }
+      .topbar-right { display: flex; align-items: center; gap: 8px; }
+      .health { font-size: 11px; color: var(--ok); display: inline-flex; align-items: center; gap: 6px; }
+      .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+      .btn {
+        padding: 4px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        background: var(--bg-elevated);
+        border: 1px solid var(--border-strong);
+        border-radius: 3px;
+      }
+      .btn:hover { border-color: var(--text-secondary); }
+
+      /* Workbench Grid: Left Rail + Main Split (Top Grid / Bottom Inspector) */
+      .workbench {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 230px 1fr;
+      }
+
+      /* Left Filter Rail */
+      .rail {
+        background: var(--bg-panel);
+        border-right: 1px solid var(--border);
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        overflow-y: auto;
+      }
+      .rail-group-title {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-muted);
+        margin-bottom: 6px;
+      }
+      .rail-item {
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 3px;
+        padding: 5px 8px;
+        font-size: 12px;
+        color: var(--text-secondary);
+        display: flex;
+        justify-content: space-between;
+      }
+      .rail-item:hover { background: var(--bg-elevated); color: var(--text-primary); }
+      .rail-item[aria-pressed="true"] {
+        background: var(--bg-selected);
+        border-color: var(--focus-steel);
+        color: var(--text-primary);
+      }
+      .input, .select {
+        width: 100%;
+        padding: 6px 8px;
+        background: var(--bg-canvas);
+        border: 1px solid var(--border-strong);
+        border-radius: 3px;
+        font-size: 12px;
+      }
+
+      /* Right Main Area: Top Data Grid + Bottom Docked Inspector */
+      .main-split {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+      }
+      .grid-pane {
+        flex: 1;
+        overflow: auto;
+        background: var(--bg-canvas);
+      }
+      table.grid {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+      }
+      .grid thead th {
+        position: sticky;
+        top: 0;
+        background: var(--bg-panel);
+        border-bottom: 1px solid var(--border-strong);
+        padding: 7px 12px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+      .grid tbody tr {
+        border-bottom: 1px solid var(--border);
+        cursor: pointer;
+      }
+      .grid tbody tr:hover { background: var(--bg-panel); }
+      .grid tbody tr[aria-selected="true"] { background: var(--bg-selected); }
+      .grid td {
+        padding: 7px 12px;
+        white-space: nowrap;
+        font-size: 12px;
+      }
+      .grid td.title-col {
+        white-space: normal;
+        min-width: 240px;
+        font-weight: 500;
+      }
+
+      /* Bottom-Docked Wireshark-Style Inspector */
+      .inspector-pane {
+        height: 44%;
+        min-height: 220px;
+        background: var(--bg-panel);
+        border-top: 2px solid var(--border-strong);
+        display: flex;
+        flex-direction: column;
+      }
+      .inspector-bar {
+        padding: 7px 14px;
+        background: var(--bg-elevated);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .inspector-body {
+        flex: 1;
+        overflow-y: auto;
+        padding: 14px 16px;
+        display: grid;
+        grid-template-columns: 1fr 1.2fr;
+        gap: 16px;
+      }
+      .subpanel {
+        background: var(--bg-canvas);
+        border: 1px solid var(--border);
+        border-radius: 3px;
+        padding: 12px;
+      }
+      .subpanel h3 {
+        margin: 0 0 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+      .raw-line {
+        margin: 6px 0 0;
+        padding: 8px;
+        background: #0b0c0e;
+        border: 1px solid var(--border);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+
+      .ingest-modal {
+        position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,0.65);
+        display: grid; place-items: center; padding: 16px;
+      }
+      .ingest-modal[hidden] { display: none; }
+      .ingest-box {
+        width: 100%; max-width: 460px; background: var(--bg-panel);
+        border: 1px solid var(--border-strong); border-radius: 4px; padding: 16px;
+      }
+
+      @media (max-width: 860px) {
+        body { height: auto; overflow: auto; }
+        .workbench { grid-template-columns: 1fr; }
+        .rail { border-right: none; border-bottom: 1px solid var(--border); }
+        .inspector-pane { height: auto; }
+        .inspector-body { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 class="topbar-title">Evidence-Driven Log IDS</h1>
+        <span class="tag">Exploration 03 · Precision Graphite Workbench · Illustrative Data</span>
+      </div>
+      <div class="topbar-right">
+        <span class="health mono"><span class="dot" aria-hidden="true"></span>API OK · DB OK · v1.0</span>
+        <button type="button" class="btn" id="open-ingest">Ingest Log</button>
+      </div>
+    </header>
+
+    <div class="workbench">
+      <aside class="rail" aria-label="Triage Filters">
+        <div>
+          <div class="rail-group-title">Search</div>
+          <input id="q" class="input" type="text" placeholder="IP, service, title…" autocomplete="off" spellcheck="false" aria-label="Search incidents" />
+        </div>
+        <div>
+          <div class="rail-group-title">Severity</div>
+          <div id="sev-rail"></div>
+        </div>
+        <div>
+          <div class="rail-group-title">Rule Category</div>
+          <select id="cat" class="select" aria-label="Filter by rule category">
+            <option value="">All Rules</option>
+            <option value="sqli">RULE-001 SQLi</option>
+            <option value="xss">RULE-002 XSS</option>
+            <option value="path_traversal">RULE-003 Traversal</option>
+            <option value="auth_failure_burst">RULE-004A Auth Fail</option>
+            <option value="dir_scan">RULE-005 Dir Scan</option>
+          </select>
+        </div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:auto;">
+          Tip: Use <span class="mono">↑</span> / <span class="mono">↓</span> keys to step through incidents.
+        </div>
+      </aside>
+
+      <div class="main-split">
+        <main class="grid-pane" aria-label="Incident Grid">
+          <table class="grid">
+            <thead>
+              <tr>
+                <th>Sev</th>
+                <th>Score</th>
+                <th>Incident</th>
+                <th>Rules</th>
+                <th>Source IP</th>
+                <th>Service</th>
+                <th>Events</th>
+                <th>Last Seen (UTC)</th>
+              </tr>
+            </thead>
+            <tbody id="grid-body"></tbody>
+          </table>
+        </main>
+
+        <section class="inspector-pane" aria-label="Forensic Inspector">
+          <div class="inspector-bar">
+            <div class="mono" id="insp-head" style="font-weight:600; font-size:12px;"></div>
+            <span class="tag">Bottom-Docked Live Inspector</span>
+          </div>
+          <div class="inspector-body" id="insp-body"></div>
+        </section>
+      </div>
+    </div>
+
+    <div class="ingest-modal" id="ingest-modal" hidden>
+      <div class="ingest-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <strong style="font-size:13px;">Log File Ingestion (Prototype)</strong>
+          <button type="button" class="btn" id="close-ingest">Close</button>
+        </div>
+        <form id="ingest-form" style="display:flex; flex-direction:column; gap:10px;">
+          <input type="file" accept=".log,.txt,.jsonl" />
+          <button type="submit" class="btn">Simulate Sample Ingest</button>
+        </form>
+        <div id="ingest-out" hidden style="margin-top:8px; font-size:12px; color:var(--ok);">
+          Simulated: 1,240/1,248 parsed · 3 incidents created.
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const ROWS = [
+        {
+          id: "INC-20261203-0041",
+          sev: "Critical",
+          score: 91,
+          title: "SQL Injection Probe on Login Endpoint",
+          cat: "sqli",
+          rules: ["RULE-001", "RULE-004A"],
+          ip: "203.0.113.42",
+          svc: "auth-gateway",
+          events: 14,
+          paths: 6,
+          ts: "2026-12-03 00:14:52Z",
+          breakdown: { base: 38, freq: 22, resp: 5, path: 26 },
+          action: "Block or rate-limit 203.0.113.42 at edge WAF and verify parameterized queries on /api/v1/auth/login.",
+          span: "username=admin' UNION SELECT 1,password_hash,3 FROM users--",
+          raw: '203.0.113.42 - admin [03/Dec/2026:00:14:52 +0000] "POST /api/v1/auth/login?username=admin\'%20UNION%20SELECT%201,password_hash,3%20FROM%20users-- HTTP/1.1" 200 1842'
+        },
+        {
+          id: "INC-20261203-0039",
+          sev: "Critical",
+          score: 84,
+          title: "Path Traversal Attempt Targeting /etc/passwd",
+          cat: "path_traversal",
+          rules: ["RULE-003"],
+          ip: "198.51.100.77",
+          svc: "static-edge",
+          events: 9,
+          paths: 5,
+          ts: "2026-12-03 00:11:30Z",
+          breakdown: { base: 35, freq: 18, resp: 4, path: 27 },
+          action: "Confirm static-edge canonicalizes encoded dot-dot sequences before filesystem lookup.",
+          span: "/assets/..%2f..%2f..%2fetc/passwd",
+          raw: '198.51.100.77 - - [03/Dec/2026:00:11:30 +0000] "GET /assets/..%2f..%2f..%2fetc/passwd HTTP/1.1" 403 162'
+        },
+        {
+          id: "INC-20261203-0036",
+          sev: "High",
+          score: 74,
+          title: "Authentication Failure Burst Against Token Service",
+          cat: "auth_failure_burst",
+          rules: ["RULE-004A"],
+          ip: "203.0.113.42",
+          svc: "auth-gateway",
+          events: 42,
+          paths: 2,
+          ts: "2026-12-03 00:02:19Z",
+          breakdown: { base: 30, freq: 25, resp: 5, path: 14 },
+          action: "Inspect svc_deploy credential rotation logs; source IP also triggered SQLi rules.",
+          span: "POST /oauth/token -> 401 (x42)",
+          raw: '{"src_ip":"203.0.113.42","service":"auth-gateway","method":"POST","path":"/oauth/token","status":401,"user":"svc_deploy"}'
+        },
+        {
+          id: "INC-20261203-0033",
+          sev: "High",
+          score: 66,
+          title: "Reflected XSS Probe in Search Query Parameter",
+          cat: "xss",
+          rules: ["RULE-002"],
+          ip: "192.0.2.15",
+          svc: "web-portal",
+          events: 6,
+          paths: 3,
+          ts: "2026-12-02 23:44:05Z",
+          breakdown: { base: 30, freq: 14, resp: 4, path: 18 },
+          action: "Verify CSP headers and HTML output encoding on /search.",
+          span: "q=<svg onload=alert(document.domain)>",
+          raw: '192.0.2.15 - - [02/Dec/2026:23:44:05 +0000] "GET /search?q=%3Csvg%20onload%3Dalert(document.domain)%3E HTTP/1.1" 200 4912'
+        },
+        {
+          id: "INC-20261203-0029",
+          sev: "Medium",
+          score: 52,
+          title: "Automated Directory & Admin Path Enumeration",
+          cat: "dir_scan",
+          rules: ["RULE-005"],
+          ip: "198.51.100.204",
+          svc: "web-portal",
+          events: 27,
+          paths: 24,
+          ts: "2026-12-02 23:23:47Z",
+          breakdown: { base: 20, freq: 15, resp: 0, path: 17 },
+          action: "Monitor 198.51.100.204; all 27 probes returned 404.",
+          span: "24 distinct sensitive paths -> 404",
+          raw: '198.51.100.204 - - [02/Dec/2026:23:23:47 +0000] "GET /.env HTTP/1.1" 404 153'
+        }
+      ];
+
+      const SEV_FG = { Critical: "var(--sev-critical)", High: "var(--sev-high)", Medium: "var(--sev-medium)", Low: "var(--sev-low)" };
+      const state = { sev: "", cat: "", q: "", selectedId: ROWS[0].id };
+
+      function filtered() {
+        const q = state.q.trim().toLowerCase();
+        return ROWS.filter(r => {
+          if (state.sev && r.sev !== state.sev) return false;
+          if (state.cat && r.cat !== state.cat) return false;
+          if (q && !`${r.title} ${r.ip} ${r.svc}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+      }
+
+      function renderRail() {
+        const counts = { "": ROWS.length, Critical: 0, High: 0, Medium: 0, Low: 0 };
+        ROWS.forEach(r => counts[r.sev]++);
+        document.getElementById("sev-rail").innerHTML = ["", "Critical", "High", "Medium", "Low"].map(s => `
+          <button type="button" class="rail-item" data-sev="${s}" aria-pressed="${state.sev === s}">
+            <span style="color:${s ? SEV_FG[s] : 'inherit'}">${s || "All Incidents"}</span>
+            <span class="mono tabular">${counts[s]}</span>
+          </button>`).join("");
+      }
+
+      function renderGrid() {
+        const list = filtered();
+        document.getElementById("grid-body").innerHTML = list.map(r => `
+          <tr data-id="${r.id}" aria-selected="${state.selectedId === r.id}">
+            <td style="color:${SEV_FG[r.sev]}; font-weight:600;">${r.sev}</td>
+            <td class="mono tabular">${r.score}</td>
+            <td class="title-col">${r.title}</td>
+            <td class="mono" style="color:var(--focus-steel);">${r.rules.join(", ")}</td>
+            <td class="mono">${r.ip}</td>
+            <td class="mono" style="color:var(--text-secondary);">${r.svc}</td>
+            <td class="mono tabular">${r.events} / ${r.paths}p</td>
+            <td class="mono tabular" style="color:var(--text-secondary);">${r.ts}</td>
+          </tr>`).join("");
+      }
+
+      function renderInspector() {
+        const r = ROWS.find(x => x.id === state.selectedId) || ROWS[0];
+        if (!r) return;
+        document.getElementById("insp-head").textContent = `${r.id} · ${r.sev.toUpperCase()} (${r.score}/100) · ${r.title}`;
+        document.getElementById("insp-body").innerHTML = `
+          <div class="subpanel">
+            <h3>Recommended Action &amp; Risk Breakdown</h3>
+            <p style="margin:0 0 10px; color:var(--ok);">${r.action}</p>
+            <div class="mono tabular" style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:11px; color:var(--text-secondary);">
+              <span>Base Weight: ${r.breakdown.base}/40</span>
+              <span>Frequency: ${r.breakdown.freq}/25</span>
+              <span>Response Ctx: ${r.breakdown.resp}/5</span>
+              <span>Path Breadth: ${r.breakdown.path}/30</span>
+            </div>
+          </div>
+          <div class="subpanel">
+            <h3>Matched Span &amp; Raw Log Evidence</h3>
+            <pre class="raw-line" style="color:#e5c07b;">${r.span}</pre>
+            <pre class="raw-line">${r.raw}</pre>
+          </div>`;
+      }
+
+      document.getElementById("sev-rail").addEventListener("click", e => {
+        const b = e.target.closest("[data-sev]");
+        if (!b) return;
+        state.sev = b.dataset.sev;
+        renderRail();
+        renderGrid();
+      });
+      document.getElementById("q").addEventListener("input", e => { state.q = e.target.value; renderGrid(); });
+      document.getElementById("cat").addEventListener("change", e => { state.cat = e.target.value; renderGrid(); });
+      document.getElementById("grid-body").addEventListener("click", e => {
+        const tr = e.target.closest("tr[data-id]");
+        if (!tr) return;
+        state.selectedId = tr.dataset.id;
+        renderGrid();
+        renderInspector();
+      });
+      document.addEventListener("keydown", e => {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        const list = filtered();
+        if (!list.length) return;
+        const idx = list.findIndex(x => x.id === state.selectedId);
+        const next = e.key === "ArrowDown" ? Math.min(list.length - 1, idx + 1) : Math.max(0, idx - 1);
+        state.selectedId = list[next].id;
+        renderGrid();
+        renderInspector();
+      });
+      document.getElementById("open-ingest").addEventListener("click", () => { document.getElementById("ingest-modal").hidden = false; });
+      document.getElementById("close-ingest").addEventListener("click", () => { document.getElementById("ingest-modal").hidden = true; });
+      document.getElementById("ingest-form").addEventListener("submit", e => {
+        e.preventDefault();
+        document.getElementById("ingest-out").hidden = false;
+      });
+
+      renderRail();
+      renderGrid();
+      renderInspector();
+    </script>
+  </body>
+</html>

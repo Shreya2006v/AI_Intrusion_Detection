@@ -1,0 +1,1247 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Evidence-Driven Log IDS — Forensic Workspace</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* =========================================================
+         Adaptive Theme Tokens (Light & Dark, Linear + Apple Grade)
+         ========================================================= */
+      :root {
+        --bg-ground: #f8f9fb;
+        --bg-surface: #ffffff;
+        --bg-subtle: #f1f3f6;
+        --bg-hover: #f4f6f9;
+        --bg-selected: #eef4ff;
+        --bg-code: #f5f7fa;
+
+        --border-hairline: #e5e7eb;
+        --border-strong: #d1d5db;
+
+        --text-primary: #111827;
+        --text-secondary: #4b5563;
+        --text-muted: #5b6370;
+
+        --accent: #2563eb;
+        --accent-hover: #1d4ed8;
+        --accent-fg: #ffffff;
+
+        --sev-critical: #dc2626;
+        --sev-critical-bg: #fef2f2;
+        --sev-critical-bd: #fecaca;
+
+        --sev-high: #d97706;
+        --sev-high-bg: #fffbeb;
+        --sev-high-bd: #fde68a;
+
+        --sev-medium: #0284c7;
+        --sev-medium-bg: #f0f9ff;
+        --sev-medium-bd: #bae6fd;
+
+        --sev-low: #6b7280;
+        --sev-low-bg: #f3f4f6;
+        --sev-low-bd: #e5e7eb;
+
+        --ok: #16a34a;
+        --ok-bg: #f0fdf4;
+        --ok-bd: #bbf7d0;
+
+        --scrim: rgba(17, 24, 39, 0.35);
+        --shadow-sheet: 0 20px 50px rgba(17, 24, 39, 0.14), 0 1px 3px rgba(17, 24, 39, 0.06);
+
+        --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      html[data-resolved-theme="dark"] {
+        --bg-ground: #0d0e11;
+        --bg-surface: #14161a;
+        --bg-subtle: #1b1e24;
+        --bg-hover: #191c22;
+        --bg-selected: #172133;
+        --bg-code: #0b0c0f;
+
+        --border-hairline: #23262e;
+        --border-strong: #323642;
+
+        --text-primary: #f3f4f6;
+        --text-secondary: #9ca3af;
+        --text-muted: #87909e;
+
+        --accent: #3b82f6;
+        --accent-hover: #60a5fa;
+        --accent-fg: #ffffff;
+
+        --sev-critical: #f87171;
+        --sev-critical-bg: rgba(248, 113, 113, 0.1);
+        --sev-critical-bd: rgba(248, 113, 113, 0.28);
+
+        --sev-high: #fb923c;
+        --sev-high-bg: rgba(251, 146, 60, 0.1);
+        --sev-high-bd: rgba(251, 146, 60, 0.28);
+
+        --sev-medium: #facc15;
+        --sev-medium-bg: rgba(250, 204, 21, 0.08);
+        --sev-medium-bd: rgba(250, 204, 21, 0.25);
+
+        --sev-low: #9ca3af;
+        --sev-low-bg: rgba(156, 163, 175, 0.08);
+        --sev-low-bd: rgba(156, 163, 175, 0.22);
+
+        --ok: #4ade80;
+        --ok-bg: rgba(74, 222, 128, 0.09);
+        --ok-bd: rgba(74, 222, 128, 0.25);
+
+        --scrim: rgba(0, 0, 0, 0.62);
+        --shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--border-strong);
+      }
+
+      *, *::before, *::after { box-sizing: border-box; }
+
+      html {
+        background-color: var(--bg-ground);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        font-size: 14px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background-color: var(--bg-ground);
+        color: var(--text-primary);
+      }
+
+      .mono { font-family: var(--font-mono); }
+      .tabular { font-variant-numeric: tabular-nums; }
+      .sr-only {
+        position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+        overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+      }
+
+      .skip-link {
+        position: absolute; left: 16px; top: -48px; z-index: 100;
+        padding: 8px 12px; background: var(--accent); color: #fff;
+        font-weight: 500; border-radius: 6px; text-decoration: none;
+      }
+      .skip-link:focus { top: 12px; }
+
+      button, input, select { font: inherit; color: inherit; }
+      button { cursor: pointer; touch-action: manipulation; }
+      button:focus-visible, input:focus-visible, select:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      /* Top Header */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background-color: var(--bg-ground);
+        border-bottom: 1px solid var(--border-hairline);
+      }
+      .topbar-inner {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 24px;
+        height: 54px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .brand-mark {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        background-color: var(--text-primary);
+        color: var(--bg-surface);
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .brand-name {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+      }
+      .demo-pill {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text-muted);
+        padding: 2px 8px;
+        border-radius: 999px;
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-hairline);
+        white-space: nowrap;
+      }
+
+      .topbar-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .health-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--text-secondary);
+        padding: 4px 10px;
+        border-radius: 999px;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        white-space: nowrap;
+      }
+      .health-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background-color: var(--ok);
+      }
+
+      /* Segmented Theme Switcher */
+      .segmented {
+        display: inline-flex;
+        padding: 2px;
+        border-radius: 8px;
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-hairline);
+      }
+      .seg-btn {
+        border: none;
+        background: transparent;
+        padding: 4px 9px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+      .seg-btn:hover { color: var(--text-primary); }
+      .seg-btn[aria-pressed="true"] {
+        background-color: var(--bg-surface);
+        color: var(--text-primary);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      }
+
+      .btn {
+        min-height: 32px;
+        padding: 5px 12px;
+        border-radius: 7px;
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--text-primary);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: background-color 140ms ease, border-color 140ms ease;
+      }
+      .btn:hover:not(:disabled) { background-color: var(--bg-hover); }
+      .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      .btn-primary {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-fg);
+      }
+      .btn-primary:hover:not(:disabled) {
+        background-color: var(--accent-hover);
+        border-color: var(--accent-hover);
+      }
+
+      /* Main Workspace */
+      .main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 28px 24px 56px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      /* Page Header & Unified Toolbar */
+      .workspace-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .workspace-title {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .workspace-sub {
+        margin: 3px 0 0;
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .sev-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 3px;
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-hairline);
+        border-radius: 8px;
+      }
+      .sev-pill {
+        border: none;
+        background: transparent;
+        padding: 5px 10px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+      .sev-pill:hover { color: var(--text-primary); }
+      .sev-pill[aria-pressed="true"] {
+        background-color: var(--bg-surface);
+        color: var(--text-primary);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      }
+      .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+
+      .filter-inputs {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        flex: 1 1 320px;
+        justify-content: flex-end;
+      }
+      .search-box {
+        position: relative;
+        flex: 1 1 240px;
+        max-width: 340px;
+      }
+      .search-icon {
+        position: absolute;
+        left: 10px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--text-muted);
+        pointer-events: none;
+      }
+      .kbd-hint {
+        position: absolute;
+        right: 9px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--text-muted);
+        padding: 1px 5px;
+        border: 1px solid var(--border-hairline);
+        border-radius: 4px;
+        background-color: var(--bg-subtle);
+        pointer-events: none;
+      }
+      .input, .select {
+        min-height: 34px;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: 7px;
+        font-size: 13px;
+        color: var(--text-primary);
+      }
+      .input { width: 100%; padding: 6px 34px 6px 32px; }
+      .input::placeholder { color: var(--text-muted); }
+      .select { padding: 6px 10px; }
+      .clear-btn {
+        position: absolute;
+        right: 7px;
+        top: 50%;
+        transform: translateY(-50%);
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        padding: 3px;
+        border-radius: 4px;
+        display: grid;
+        place-items: center;
+      }
+      .clear-btn:hover { color: var(--text-primary); background-color: var(--bg-subtle); }
+      .clear-btn[hidden] { display: none; }
+
+      /* Unified Incident Surface */
+      .incident-surface {
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .surface-header {
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--border-hairline);
+        background-color: var(--bg-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+
+      .incident-row {
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        padding: 14px 18px;
+        display: grid;
+        grid-template-columns: 20px minmax(0, 1.8fr) 130px 120px 90px 64px 135px;
+        gap: 14px;
+        align-items: center;
+        transition: background-color 120ms ease;
+      }
+      .incident-row:last-child { border-bottom: none; }
+      .incident-row:hover { background-color: var(--bg-hover); }
+      .incident-row[aria-selected="true"] { background-color: var(--bg-selected); }
+
+      .row-main { min-width: 0; }
+      .row-title-line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .row-title {
+        font-size: 13.5px;
+        font-weight: 500;
+        color: var(--text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .rule-chip {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-hairline);
+        color: var(--text-secondary);
+        flex-shrink: 0;
+      }
+      .nat-chip {
+        font-size: 11px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        background-color: var(--sev-high-bg);
+        border: 1px solid var(--sev-high-bd);
+        color: var(--sev-high);
+        flex-shrink: 0;
+      }
+      .cell-mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .cell-ip { color: var(--text-primary); }
+      .score-pill {
+        justify-self: start;
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 6px;
+        border: 1px solid transparent;
+      }
+
+      .empty-box {
+        padding: 56px 24px;
+        text-align: center;
+        color: var(--text-secondary);
+      }
+      .empty-box p { margin: 0 0 12px; }
+
+      /* Centered Investigation Sheet (Apple/Linear Style) */
+      .sheet-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background-color: var(--scrim);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .sheet-backdrop[hidden] { display: none; }
+      .sheet {
+        width: 100%;
+        max-width: 780px;
+        max-height: 88vh;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: 12px;
+        box-shadow: var(--shadow-sheet);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .sheet-topbar {
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--border-hairline);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background-color: var(--bg-subtle);
+      }
+      .stepper {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .sheet-body {
+        padding: 24px 28px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+      .sheet-title {
+        margin: 8px 0 4px;
+        font-size: 19px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        line-height: 1.3;
+      }
+      .sheet-meta-row {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        padding: 14px 0;
+        border-top: 1px solid var(--border-hairline);
+        border-bottom: 1px solid var(--border-hairline);
+      }
+      .meta-k { font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+      .meta-v { font-size: 13px; font-weight: 500; word-break: break-word; }
+
+      .action-box {
+        padding: 14px 16px;
+        border-radius: 8px;
+        background-color: var(--ok-bg);
+        border: 1px solid var(--ok-bd);
+      }
+      .action-box-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ok);
+        margin-bottom: 4px;
+      }
+      .action-box p { margin: 0; font-size: 13px; color: var(--text-primary); }
+
+      .subhead {
+        margin: 0 0 10px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+      .score-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px 20px;
+      }
+      .score-label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--text-secondary);
+        margin-bottom: 5px;
+      }
+      .track {
+        height: 6px;
+        border-radius: 3px;
+        background-color: var(--bg-subtle);
+        overflow: hidden;
+      }
+      .fill {
+        height: 100%;
+        border-radius: 3px;
+        background-color: var(--accent);
+      }
+
+      .evidence-card {
+        padding: 12px 14px;
+        border: 1px solid var(--border-hairline);
+        border-radius: 8px;
+        background-color: var(--bg-subtle);
+        margin-bottom: 10px;
+      }
+      .evidence-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--text-secondary);
+        margin-bottom: 6px;
+      }
+      .code-pre {
+        margin: 8px 0 0;
+        padding: 10px 12px;
+        border-radius: 6px;
+        background-color: var(--bg-code);
+        border: 1px solid var(--border-hairline);
+        font-family: var(--font-mono);
+        font-size: 12px;
+        line-height: 1.5;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+
+      /* Ingest Modal */
+      .ingest-box { max-width: 480px; }
+
+      /* Responsive Mobile */
+      @media (max-width: 960px) {
+        .incident-row {
+          grid-template-columns: 20px minmax(0, 1fr) auto;
+          gap: 10px 12px;
+        }
+        .col-ip, .col-svc, .col-ev, .col-ts { display: none; }
+        .mobile-sub {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px 12px;
+          margin-top: 4px;
+          font-size: 12px;
+          color: var(--text-secondary);
+        }
+      }
+      @media (min-width: 961px) {
+        .mobile-sub { display: none; }
+      }
+      @media (max-width: 640px) {
+        .topbar-inner { padding: 0 14px; }
+        .health-badge { display: none; }
+        .main { padding: 18px 14px 40px; }
+        .sheet-backdrop { padding: 0; align-items: flex-end; }
+        .sheet {
+          max-height: 92vh;
+          border-radius: 14px 14px 0 0;
+        }
+        .sheet-body { padding: 18px 16px; }
+        .sheet-meta-row, .score-grid { grid-template-columns: repeat(2, 1fr); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * { transition-duration: 0.01ms !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#incident-list">Skip to incidents</a>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+          </span>
+          <h1 class="brand-name">Evidence-Driven Log IDS</h1>
+          <span class="demo-pill">Illustrative Sample Data</span>
+        </div>
+
+        <div class="topbar-right">
+          <span class="health-badge mono" aria-label="System health">
+            <span class="health-dot" aria-hidden="true"></span>
+            API OK · DB OK · v1.0
+          </span>
+
+          <div class="segmented" role="group" aria-label="Color theme">
+            <button type="button" class="seg-btn" data-theme-choice="system" aria-pressed="true">System</button>
+            <button type="button" class="seg-btn" data-theme-choice="light" aria-pressed="false">Light</button>
+            <button type="button" class="seg-btn" data-theme-choice="dark" aria-pressed="false">Dark</button>
+          </div>
+
+          <button type="button" class="btn" id="open-ingest-btn">Ingest Log</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <div class="workspace-head">
+        <div>
+          <h2 class="workspace-title">Correlated Incidents</h2>
+          <p class="workspace-sub">Deterministic rule matches prioritized by risk score and evidence scope.</p>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="sev-group" id="sev-group" role="group" aria-label="Severity filter"></div>
+
+        <div class="filter-inputs">
+          <div class="search-box">
+            <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <label for="search-input" class="sr-only">Search incidents</label>
+            <input id="search-input" class="input" type="text" placeholder="Search IP, title, or service…" autocomplete="off" spellcheck="false" />
+            <span class="kbd-hint" id="kbd-hint">/</span>
+            <button type="button" class="clear-btn" id="clear-btn" aria-label="Clear search" hidden>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <label for="cat-select" class="sr-only">Filter by rule category</label>
+          <select id="cat-select" class="select">
+            <option value="">All Categories</option>
+            <option value="sqli">SQL Injection (RULE-001)</option>
+            <option value="xss">XSS Probe (RULE-002)</option>
+            <option value="path_traversal">Path Traversal (RULE-003)</option>
+            <option value="auth_failure_burst">Auth Failure Burst (RULE-004A)</option>
+            <option value="auth_request_burst">Auth Request Burst (RULE-004B)</option>
+            <option value="dir_scan">Directory Scan (RULE-005)</option>
+          </select>
+
+          <button type="button" class="btn" id="reset-btn" hidden>Reset</button>
+        </div>
+      </div>
+
+      <section class="incident-surface" id="incident-list" aria-label="Incident queue">
+        <div class="surface-header">
+          <span id="count-label" class="tabular">Showing 6 of 6 incidents</span>
+          <span>Click any incident or use ↑ / ↓ to inspect</span>
+        </div>
+        <div id="rows-container"></div>
+        <div class="empty-box" id="empty-box" hidden>
+          <p>No sample incidents match your current filters.</p>
+          <button type="button" class="btn" id="empty-reset-btn">Clear Filters</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Focused Investigation Sheet -->
+    <div class="sheet-backdrop" id="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+      <div class="sheet">
+        <div class="sheet-topbar">
+          <div class="stepper">
+            <button type="button" class="btn" id="prev-inc-btn" aria-label="Previous incident">↑ Prev</button>
+            <button type="button" class="btn" id="next-inc-btn" aria-label="Next incident">↓ Next</button>
+            <span class="mono tabular" id="sheet-pos" style="margin-left:6px;"></span>
+          </div>
+          <button type="button" class="btn" id="close-sheet-btn">Close <span class="mono" style="font-size:11px; color:var(--text-muted);">Esc</span></button>
+        </div>
+        <div class="sheet-body" id="sheet-body"></div>
+      </div>
+    </div>
+
+    <!-- Secondary Log Ingestion Sheet -->
+    <div class="sheet-backdrop" id="ingest-backdrop" role="dialog" aria-modal="true" aria-labelledby="ingest-title" hidden>
+      <div class="sheet ingest-box">
+        <div class="sheet-topbar">
+          <strong id="ingest-title" style="font-size:13px;">Ingest Log File</strong>
+          <button type="button" class="btn" id="close-ingest-btn">Close</button>
+        </div>
+        <div class="sheet-body" style="gap:14px;">
+          <p style="margin:0; font-size:13px; color:var(--text-secondary);">
+            Upload Apache Combined, Nginx access logs, or structured JSONL (max 10&nbsp;MB). Prototype mode simulates ingestion without calling the backend.
+          </p>
+          <form id="ingest-form" style="display:flex; flex-direction:column; gap:12px;">
+            <input type="file" accept=".log,.txt,.jsonl" aria-label="Choose log file" />
+            <button type="submit" class="btn btn-primary" style="justify-content:center;">Simulate Sample Ingest</button>
+          </form>
+          <div id="ingest-result" hidden style="padding:10px 12px; border-radius:8px; background:var(--ok-bg); border:1px solid var(--ok-bd); color:var(--ok); font-size:12px;">
+            Simulated: Parsed 1,240/1,248 lines · Skipped 8 · Incidents created: 3
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const SAMPLE_INCIDENTS = [
+        {
+          id: "INC-20261203-0041",
+          title: "SQL Injection Probe on Login Endpoint",
+          severity: "Critical",
+          score: 91,
+          category: "sqli",
+          ip: "203.0.113.42",
+          service: "auth-gateway",
+          user: "admin",
+          multiCat: true,
+          eventsCount: 14,
+          pathsCount: 6,
+          rules: ["RULE-001", "RULE-004A"],
+          firstSeen: "2026-12-03T00:08:11Z",
+          lastSeen: "2026-12-03T00:14:52Z",
+          breakdown: { base_weight: 38, frequency_factor: 22, response_context_factor: 5, path_breadth_factor: 26 },
+          action: "Block or rate-limit 203.0.113.42 at the edge WAF, verify parameterized query enforcement on /api/v1/auth/login, and audit 200 responses.",
+          hits: [
+            { rule: "RULE-001", ver: "1.0", field: "query_string", why: "Detected UNION SELECT SQL injection payload in login query parameter.", span: "username=admin' UNION SELECT 1,password_hash,3 FROM users--" },
+            { rule: "RULE-004A", ver: "1.0", field: "auth_outcome", why: "Repeated authentication failures from same source within 60s window.", span: "11 consecutive 401 responses on /api/v1/auth/login" }
+          ],
+          events: [
+            { line: 412, ts: "2026-12-03T00:14:52Z", parsed: true, method: "POST", path: "/api/v1/auth/login", status: 200, auth: "failure", truncated: false, raw: '203.0.113.42 - admin [03/Dec/2026:00:14:52 +0000] "POST /api/v1/auth/login?username=admin\'%20UNION%20SELECT%201,password_hash,3%20FROM%20users-- HTTP/1.1" 200 1842' }
+          ]
+        },
+        {
+          id: "INC-20261203-0039",
+          title: "Path Traversal Attempt Targeting /etc/passwd",
+          severity: "Critical",
+          score: 84,
+          category: "path_traversal",
+          ip: "198.51.100.77",
+          service: "static-edge",
+          user: null,
+          multiCat: false,
+          eventsCount: 9,
+          pathsCount: 5,
+          rules: ["RULE-003"],
+          firstSeen: "2026-12-03T00:04:09Z",
+          lastSeen: "2026-12-03T00:11:30Z",
+          breakdown: { base_weight: 35, frequency_factor: 18, response_context_factor: 4, path_breadth_factor: 27 },
+          action: "Confirm static-edge canonicalizes encoded dot-dot sequences before filesystem lookup.",
+          hits: [
+            { rule: "RULE-003", ver: "1.0", field: "normalized_path", why: "Encoded directory traversal sequence targeting system credential file.", span: "/assets/..%2f..%2f..%2fetc/passwd" }
+          ],
+          events: [
+            { line: 304, ts: "2026-12-03T00:11:30Z", parsed: true, method: "GET", path: "/assets/../../../etc/passwd", status: 403, auth: "none", truncated: false, raw: '198.51.100.77 - - [03/Dec/2026:00:11:30 +0000] "GET /assets/..%2f..%2f..%2fetc/passwd HTTP/1.1" 403 162' }
+          ]
+        },
+        {
+          id: "INC-20261203-0036",
+          title: "Authentication Failure Burst Against Token Service",
+          severity: "High",
+          score: 74,
+          category: "auth_failure_burst",
+          ip: "203.0.113.42",
+          service: "auth-gateway",
+          user: "svc_deploy",
+          multiCat: true,
+          eventsCount: 42,
+          pathsCount: 2,
+          rules: ["RULE-004A"],
+          firstSeen: "2026-12-02T23:55:02Z",
+          lastSeen: "2026-12-03T00:02:19Z",
+          breakdown: { base_weight: 30, frequency_factor: 25, response_context_factor: 5, path_breadth_factor: 14 },
+          action: "Inspect svc_deploy credential rotation logs; source IP also triggered SQLi rules.",
+          hits: [
+            { rule: "RULE-004A", ver: "1.0", field: "auth_outcome", why: "42 failed authentication attempts inside 120s correlation window.", span: "POST /oauth/token -> 401 (x42)" }
+          ],
+          events: [
+            { line: 215, ts: "2026-12-03T00:02:19Z", parsed: false, method: "POST", path: "/oauth/token", status: 401, auth: "failure", truncated: false, raw: '{"src_ip":"203.0.113.42","service":"auth-gateway","method":"POST","path":"/oauth/token","status":401,"user":"svc_deploy"}' }
+          ]
+        },
+        {
+          id: "INC-20261203-0033",
+          title: "Reflected XSS Probe in Search Query Parameter",
+          severity: "High",
+          score: 66,
+          category: "xss",
+          ip: "192.0.2.15",
+          service: "web-portal",
+          user: null,
+          multiCat: false,
+          eventsCount: 6,
+          pathsCount: 3,
+          rules: ["RULE-002"],
+          firstSeen: "2026-12-02T23:41:10Z",
+          lastSeen: "2026-12-02T23:44:05Z",
+          breakdown: { base_weight: 30, frequency_factor: 14, response_context_factor: 4, path_breadth_factor: 18 },
+          action: "Verify Content-Security-Policy headers and HTML output encoding on /search.",
+          hits: [
+            { rule: "RULE-002", ver: "1.0", field: "query_string", why: "Inline event-handler probe detected in query parameter.", span: "q=<svg onload=alert(document.domain)>" }
+          ],
+          events: [
+            { line: 144, ts: "2026-12-02T23:44:05Z", parsed: true, method: "GET", path: "/search", status: 200, auth: "none", truncated: true, origLen: 418, raw: '192.0.2.15 - - [02/Dec/2026:23:44:05 +0000] "GET /search?q=%3Csvg%20onload%3Dalert(document.domain)%3E HTTP/1.1" 200 4912 ... [truncated]' }
+          ]
+        },
+        {
+          id: "INC-20261203-0029",
+          title: "Automated Directory & Admin Path Enumeration",
+          severity: "Medium",
+          score: 52,
+          category: "dir_scan",
+          ip: "198.51.100.204",
+          service: "web-portal",
+          user: null,
+          multiCat: false,
+          eventsCount: 27,
+          pathsCount: 24,
+          rules: ["RULE-005"],
+          firstSeen: "2026-12-02T23:20:01Z",
+          lastSeen: "2026-12-02T23:23:47Z",
+          breakdown: { base_weight: 20, frequency_factor: 15, response_context_factor: 0, path_breadth_factor: 17 },
+          action: "Monitor 198.51.100.204; all 27 probes returned 404.",
+          hits: [
+            { rule: "RULE-005", ver: "1.0", field: "normalized_path", why: "High ratio of distinct 404 paths in 4m window.", span: "24 distinct sensitive paths -> 404" }
+          ],
+          events: [
+            { line: 88, ts: "2026-12-02T23:23:47Z", parsed: true, method: "GET", path: "/.env", status: 404, auth: "none", truncated: false, raw: '198.51.100.204 - - [02/Dec/2026:23:23:47 +0000] "GET /.env HTTP/1.1" 404 153' }
+          ]
+        },
+        {
+          id: "INC-20261203-0024",
+          title: "Elevated Auth Request Burst (Health-Check Client)",
+          severity: "Low",
+          score: 28,
+          category: "auth_request_burst",
+          ip: "10.24.8.14",
+          service: "internal-api",
+          user: "monitor_bot",
+          multiCat: false,
+          eventsCount: 19,
+          pathsCount: 1,
+          rules: ["RULE-004B"],
+          firstSeen: "2026-12-02T22:50:00Z",
+          lastSeen: "2026-12-02T22:51:12Z",
+          breakdown: { base_weight: 12, frequency_factor: 10, response_context_factor: 2, path_breadth_factor: 4 },
+          action: "Confirm internal monitor_bot polling interval; traffic originated from internal subnet.",
+          hits: [
+            { rule: "RULE-004B", ver: "1.0", field: "normalized_path", why: "Auth endpoint request rate exceeded baseline threshold.", span: "POST /api/v1/auth/verify (19 req / 72s)" }
+          ],
+          events: [
+            { line: 19, ts: "2026-12-02T22:51:12Z", parsed: true, method: "POST", path: "/api/v1/auth/verify", status: 200, auth: "success", truncated: false, raw: '10.24.8.14 - monitor_bot [02/Dec/2026:22:51:12 +0000] "POST /api/v1/auth/verify HTTP/1.1" 200 96' }
+          ]
+        }
+      ];
+
+      const SEV_STYLE = {
+        Critical: { color: "var(--sev-critical)", bg: "var(--sev-critical-bg)", bd: "var(--sev-critical-bd)" },
+        High: { color: "var(--sev-high)", bg: "var(--sev-high-bg)", bd: "var(--sev-high-bd)" },
+        Medium: { color: "var(--sev-medium)", bg: "var(--sev-medium-bg)", bd: "var(--sev-medium-bd)" },
+        Low: { color: "var(--sev-low)", bg: "var(--sev-low-bg)", bd: "var(--sev-low-bd)" }
+      };
+
+      function sevIcon(sev) {
+        if (sev === "Critical") {
+          return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--sev-critical)" stroke-width="2" aria-hidden="true"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
+        }
+        if (sev === "High") {
+          return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--sev-high)" stroke-width="2.2" aria-hidden="true"><path d="M5 18v-4"/><path d="M12 18v-8"/><path d="M19 18V6"/></svg>`;
+        }
+        if (sev === "Medium") {
+          return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--sev-medium)" stroke-width="2.2" aria-hidden="true"><path d="M5 18v-4"/><path d="M12 18v-8"/><path d="M19 18v-1" opacity="0.35"/></svg>`;
+        }
+        return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--sev-low)" stroke-width="2.2" aria-hidden="true"><path d="M5 18v-4"/><path d="M12 18v-1" opacity="0.35"/><path d="M19 18v-1" opacity="0.35"/></svg>`;
+      }
+
+      const state = { theme: "system", sev: "", cat: "", q: "", activeId: null, lastTrigger: null };
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+
+      function applyTheme(choice) {
+        state.theme = choice;
+        const resolved = choice === "system" ? (mq.matches ? "dark" : "light") : choice;
+        document.documentElement.dataset.theme = choice;
+        document.documentElement.dataset.resolvedTheme = resolved;
+        document.documentElement.style.colorScheme = resolved;
+        document.querySelectorAll("[data-theme-choice]").forEach(btn => {
+          btn.setAttribute("aria-pressed", String(btn.dataset.themeChoice === choice));
+        });
+      }
+      mq.addEventListener("change", () => { if (state.theme === "system") applyTheme("system"); });
+
+      function getFiltered() {
+        const q = state.q.trim().toLowerCase();
+        return SAMPLE_INCIDENTS.filter(i => {
+          if (state.sev && i.severity !== state.sev) return false;
+          if (state.cat && i.category !== state.cat) return false;
+          if (q && !`${i.title} ${i.ip} ${i.service} ${i.rules.join(" ")}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+      }
+
+      function renderSevPills() {
+        const counts = { "": SAMPLE_INCIDENTS.length, Critical: 0, High: 0, Medium: 0, Low: 0 };
+        SAMPLE_INCIDENTS.forEach(i => counts[i.severity]++);
+        document.getElementById("sev-group").innerHTML = ["", "Critical", "High", "Medium", "Low"].map(s => `
+          <button type="button" class="sev-pill" data-sev="${s}" aria-pressed="${state.sev === s}">
+            ${s ? `<span class="dot" style="background:${SEV_STYLE[s].color}" aria-hidden="true"></span>` : ""}
+            <span>${s || "All"}</span>
+            <span class="mono tabular" style="color:var(--text-muted)">${counts[s]}</span>
+          </button>`).join("");
+      }
+
+      function renderList() {
+        const items = getFiltered();
+        const hasFilter = Boolean(state.sev || state.cat || state.q.trim());
+        document.getElementById("reset-btn").hidden = !hasFilter;
+        document.getElementById("clear-btn").hidden = !state.q;
+        document.getElementById("kbd-hint").hidden = Boolean(state.q);
+        document.getElementById("count-label").textContent = `Showing ${items.length} of ${SAMPLE_INCIDENTS.length} incidents`;
+
+        const container = document.getElementById("rows-container");
+        const emptyBox = document.getElementById("empty-box");
+        if (!items.length) {
+          container.innerHTML = "";
+          emptyBox.hidden = false;
+          return;
+        }
+        emptyBox.hidden = true;
+
+        container.innerHTML = items.map(i => {
+          const st = SEV_STYLE[i.severity];
+          const ts = i.lastSeen.replace("T", " ").replace("Z", "Z");
+          return `
+            <button type="button" class="incident-row" data-id="${i.id}" aria-selected="${state.activeId === i.id}">
+              <span>${sevIcon(i.severity)}</span>
+              <div class="row-main">
+                <div class="row-title-line">
+                  <span class="row-title">${i.title}</span>
+                  <span class="rule-chip">${i.rules[0]}</span>
+                  ${i.multiCat ? '<span class="nat-chip">Multi-cat IP</span>' : ''}
+                </div>
+                <div class="mobile-sub mono tabular">
+                  <span>${i.ip}</span>
+                  <span>${i.service}</span>
+                  <span>${i.eventsCount} ev · ${i.pathsCount} paths</span>
+                </div>
+              </div>
+              <span class="cell-mono cell-ip col-ip">${i.ip}</span>
+              <span class="cell-mono col-svc">${i.service}</span>
+              <span class="cell-mono col-ev">${i.eventsCount} / ${i.pathsCount}p</span>
+              <span class="score-pill" style="color:${st.color}; background:${st.bg}; border-color:${st.bd};">${i.score}</span>
+              <span class="cell-mono col-ts">${ts}</span>
+            </button>`;
+        }).join("");
+      }
+
+      function openSheet(id, trigger) {
+        const list = getFiltered();
+        const idx = list.findIndex(x => x.id === id);
+        const inc = list[idx] || SAMPLE_INCIDENTS.find(x => x.id === id);
+        if (!inc) return;
+
+        state.activeId = inc.id;
+        if (trigger) state.lastTrigger = trigger;
+        renderList();
+
+        const st = SEV_STYLE[inc.severity];
+        document.getElementById("sheet-pos").textContent = idx >= 0 ? `${idx + 1} of ${list.length}` : "";
+        document.getElementById("prev-inc-btn").disabled = idx <= 0;
+        document.getElementById("next-inc-btn").disabled = idx < 0 || idx >= list.length - 1;
+
+        const scoreBars = [
+          ["Rule Base Weight", inc.breakdown.base_weight, 40],
+          ["Event Frequency", inc.breakdown.frequency_factor, 25],
+          ["Response Context (200/302)", inc.breakdown.response_context_factor, 5],
+          ["Path Breadth", inc.breakdown.path_breadth_factor, 30]
+        ].map(([label, val, max]) => `
+          <div>
+            <div class="score-label"><span>${label}</span><span class="mono tabular">${val} / ${max}</span></div>
+            <div class="track"><div class="fill" style="width:${Math.round((val/max)*100)}%"></div></div>
+          </div>`).join("");
+
+        document.getElementById("sheet-body").innerHTML = `
+          <div>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+              <span class="score-pill" style="color:${st.color}; background:${st.bg}; border-color:${st.bd};">${inc.severity} · ${inc.score}/100</span>
+              <span class="mono" style="font-size:12px; color:var(--text-muted);">${inc.id} · Ruleset v1.0</span>
+            </div>
+            <h2 class="sheet-title" id="sheet-title">${inc.title}</h2>
+          </div>
+
+          <div class="sheet-meta-row">
+            <div><div class="meta-k">Source IP</div><div class="meta-v mono">${inc.ip}</div></div>
+            <div><div class="meta-k">Target Service</div><div class="meta-v mono">${inc.service}</div></div>
+            <div><div class="meta-k">Reported User</div><div class="meta-v mono">${inc.user ? inc.user + " (unverified)" : "absent"}</div></div>
+            <div><div class="meta-k">Scope</div><div class="meta-v tabular">${inc.eventsCount} events · ${inc.pathsCount} paths</div></div>
+          </div>
+
+          <div class="action-box">
+            <div class="action-box-title">Recommended Operator Action</div>
+            <p>${inc.action}</p>
+          </div>
+
+          <section>
+            <h3 class="subhead">Explainable Risk Score Breakdown</h3>
+            <div class="score-grid">${scoreBars}</div>
+          </section>
+
+          <section>
+            <h3 class="subhead">Rule Matches (${inc.hits.length})</h3>
+            ${inc.hits.map(h => `
+              <div class="evidence-card">
+                <div class="evidence-top">
+                  <span class="mono"><strong>${h.rule}</strong> · v${h.ver} · field: ${h.field}</span>
+                  <button type="button" class="btn" style="min-height:24px; padding:2px 8px; font-size:11px;" data-copy="${h.span.replace(/"/g, "&quot;")}">Copy span</button>
+                </div>
+                <div style="font-size:13px;">${h.why}</div>
+                <pre class="code-pre">${h.span}</pre>
+              </div>`).join("")}
+          </section>
+
+          <section>
+            <h3 class="subhead">Linked Log Evidence (${inc.events.length})</h3>
+            ${inc.events.map(ev => `
+              <div class="evidence-card">
+                <div class="evidence-top mono tabular">
+                  <span>line #${ev.line} · ${ev.ts}${ev.parsed ? "" : " (fallback)"} · ${ev.method} ${ev.path} · ${ev.status}</span>
+                  <button type="button" class="btn" style="min-height:24px; padding:2px 8px; font-size:11px;" data-copy="${ev.raw.replace(/"/g, "&quot;")}">Copy line</button>
+                </div>
+                ${ev.truncated ? `<div style="font-size:11px; color:var(--sev-high);">Truncated (${ev.origLen} chars original)</div>` : ""}
+                <pre class="code-pre">${ev.raw}</pre>
+              </div>`).join("")}
+          </section>
+        `;
+
+        document.getElementById("sheet-backdrop").hidden = false;
+        document.getElementById("close-sheet-btn").focus();
+      }
+
+      function closeSheet() {
+        const bd = document.getElementById("sheet-backdrop");
+        if (bd.hidden) return;
+        bd.hidden = true;
+        state.activeId = null;
+        renderList();
+        if (state.lastTrigger) state.lastTrigger.focus();
+      }
+
+      // Wire events
+      document.querySelectorAll("[data-theme-choice]").forEach(btn => {
+        btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice));
+      });
+      document.getElementById("sev-group").addEventListener("click", e => {
+        const b = e.target.closest("[data-sev]");
+        if (!b) return;
+        state.sev = b.dataset.sev;
+        renderSevPills();
+        renderList();
+      });
+      document.getElementById("search-input").addEventListener("input", e => {
+        state.q = e.target.value;
+        renderList();
+      });
+      document.getElementById("clear-btn").addEventListener("click", () => {
+        state.q = "";
+        document.getElementById("search-input").value = "";
+        document.getElementById("search-input").focus();
+        renderList();
+      });
+      document.getElementById("cat-select").addEventListener("change", e => {
+        state.cat = e.target.value;
+        renderList();
+      });
+      const resetAll = () => {
+        state.sev = ""; state.cat = ""; state.q = "";
+        document.getElementById("search-input").value = "";
+        document.getElementById("cat-select").value = "";
+        renderSevPills();
+        renderList();
+      };
+      document.getElementById("reset-btn").addEventListener("click", resetAll);
+      document.getElementById("empty-reset-btn").addEventListener("click", resetAll);
+
+      document.getElementById("rows-container").addEventListener("click", e => {
+        const row = e.target.closest("[data-id]");
+        if (row) openSheet(row.dataset.id, row);
+      });
+      document.getElementById("close-sheet-btn").addEventListener("click", closeSheet);
+      document.getElementById("sheet-backdrop").addEventListener("click", e => {
+        if (e.target.id === "sheet-backdrop") closeSheet();
+      });
+      document.getElementById("prev-inc-btn").addEventListener("click", () => {
+        const list = getFiltered();
+        const idx = list.findIndex(x => x.id === state.activeId);
+        if (idx > 0) openSheet(list[idx - 1].id);
+      });
+      document.getElementById("next-inc-btn").addEventListener("click", () => {
+        const list = getFiltered();
+        const idx = list.findIndex(x => x.id === state.activeId);
+        if (idx >= 0 && idx < list.length - 1) openSheet(list[idx + 1].id);
+      });
+
+      document.addEventListener("click", e => {
+        const cp = e.target.closest("[data-copy]");
+        if (cp && navigator.clipboard) {
+          navigator.clipboard.writeText(cp.dataset.copy || "").then(() => {
+            const old = cp.textContent;
+            cp.textContent = "Copied";
+            setTimeout(() => { cp.textContent = old; }, 900);
+          }).catch(() => {});
+        }
+      });
+
+      document.addEventListener("keydown", e => {
+        if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+          e.preventDefault();
+          document.getElementById("search-input").focus();
+        } else if (e.key === "Escape") {
+          closeSheet();
+          document.getElementById("ingest-backdrop").hidden = true;
+        } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !document.getElementById("sheet-backdrop").hidden) {
+          e.preventDefault();
+          const list = getFiltered();
+          const idx = list.findIndex(x => x.id === state.activeId);
+          const next = e.key === "ArrowDown" ? Math.min(list.length - 1, idx + 1) : Math.max(0, idx - 1);
+          if (list[next]) openSheet(list[next].id);
+        }
+      });
+
+      document.getElementById("open-ingest-btn").addEventListener("click", () => {
+        document.getElementById("ingest-backdrop").hidden = false;
+        document.getElementById("close-ingest-btn").focus();
+      });
+      document.getElementById("close-ingest-btn").addEventListener("click", () => {
+        document.getElementById("ingest-backdrop").hidden = true;
+      });
+      document.getElementById("ingest-backdrop").addEventListener("click", e => {
+        if (e.target.id === "ingest-backdrop") document.getElementById("ingest-backdrop").hidden = true;
+      });
+      document.getElementById("ingest-form").addEventListener("submit", e => {
+        e.preventDefault();
+        document.getElementById("ingest-result").hidden = false;
+      });
+
+      applyTheme("system");
+      renderSevPills();
+      renderList();
+    </script>
+  </body>
+</html>

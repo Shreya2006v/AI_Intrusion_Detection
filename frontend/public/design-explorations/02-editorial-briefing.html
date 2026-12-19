@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>02 · Editorial Threat Briefing — IDS Design Exploration</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-vellum: #eff1f3;
+        --bg-paper: #fafbfc;
+        --bg-inset: #e7ebef;
+
+        --ink: #182026;
+        --ink-soft: #485460;
+        --ink-muted: #64707d;
+
+        --rule: #d0d7de;
+        --accent-blue: #2b4c7e;
+        --sev-critical: #b91c1c;
+        --sev-high: #c2410c;
+        --sev-medium: #a16207;
+        --sev-low: #475569;
+        --ok: #166534;
+
+        --font-serif: "Newsreader", Georgia, serif;
+        --font-sans: "IBM Plex Sans", -apple-system, sans-serif;
+        --font-mono: "Fira Code", ui-monospace, monospace;
+      }
+
+      *, *::before, *::after { box-sizing: border-box; }
+
+      html {
+        color-scheme: light;
+        background: var(--bg-vellum);
+        color: var(--ink);
+        font-family: var(--font-sans);
+        font-size: 15px;
+        line-height: 1.55;
+      }
+      body { margin: 0; }
+      .mono { font-family: var(--font-mono); }
+      .tabular { font-variant-numeric: tabular-nums; }
+      button, input, select { font: inherit; color: inherit; }
+      button { cursor: pointer; }
+      button:focus-visible, input:focus-visible, select:focus-visible {
+        outline: 2px solid var(--accent-blue);
+        outline-offset: 2px;
+      }
+
+      /* Editorial Masthead */
+      .header {
+        background: var(--bg-paper);
+        border-bottom: 1px solid var(--rule);
+      }
+      .header-inner {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 16px 24px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .site-title {
+        margin: 0;
+        font-family: var(--font-serif);
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .site-note {
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .health-text {
+        font-size: 12px;
+        color: var(--ok);
+        font-weight: 500;
+      }
+      .btn {
+        min-height: 34px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        border: 1px solid var(--rule);
+        background: var(--bg-paper);
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .btn:hover { border-color: var(--ink-soft); background: var(--bg-inset); }
+      .btn-accent {
+        background: var(--accent-blue);
+        border-color: var(--accent-blue);
+        color: #ffffff;
+      }
+      .btn-accent:hover { background: #1f3961; }
+
+      .page {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 32px 24px 64px;
+      }
+
+      /* Collapsible Ingest Sheet */
+      .ingest-sheet {
+        background: var(--bg-paper);
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        padding: 16px 20px;
+        margin-bottom: 28px;
+      }
+      .ingest-sheet[hidden] { display: none; }
+
+      /* Briefing Summary Line */
+      .briefing-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 18px;
+        border-bottom: 2px solid var(--ink);
+        margin-bottom: 20px;
+      }
+      .briefing-headline {
+        margin: 0;
+        font-family: var(--font-serif);
+        font-size: 28px;
+        font-weight: 500;
+        line-height: 1.2;
+      }
+      .briefing-counts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        font-size: 13px;
+        color: var(--ink-soft);
+      }
+
+      /* Filter Controls */
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 28px;
+      }
+      .input, .select {
+        min-height: 36px;
+        padding: 6px 12px;
+        border: 1px solid var(--rule);
+        border-radius: 4px;
+        background: var(--bg-paper);
+        font-size: 13px;
+      }
+      .input { flex: 1 1 260px; }
+
+      /* Editorial Incident Stream */
+      .stream-group-title {
+        margin: 28px 0 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ink-muted);
+        border-bottom: 1px solid var(--rule);
+        padding-bottom: 6px;
+      }
+      .entry {
+        border-bottom: 1px solid var(--rule);
+        padding: 18px 0;
+      }
+      .entry-summary {
+        display: grid;
+        grid-template-columns: 92px 1fr auto;
+        gap: 16px;
+        align-items: start;
+      }
+      .entry-sev {
+        font-size: 12px;
+        font-weight: 600;
+        padding-top: 3px;
+      }
+      .entry-title-btn {
+        background: none;
+        border: none;
+        padding: 0;
+        text-align: left;
+        font-family: var(--font-serif);
+        font-size: 20px;
+        font-weight: 500;
+        line-height: 1.25;
+        color: var(--ink);
+      }
+      .entry-title-btn:hover { color: var(--accent-blue); }
+      .entry-meta {
+        margin-top: 6px;
+        font-size: 13px;
+        color: var(--ink-soft);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+      }
+      .entry-right {
+        text-align: right;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+      }
+      .entry-score {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      /* Inline Expand-in-Place Evidence Sheet */
+      .entry-detail {
+        margin-top: 18px;
+        margin-left: 108px;
+        padding: 20px 24px;
+        background: var(--bg-paper);
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+      }
+      .entry-detail[hidden] { display: none; }
+      .detail-action {
+        padding: 12px 14px;
+        background: var(--bg-inset);
+        border-radius: 4px;
+        margin-bottom: 18px;
+        font-size: 13px;
+      }
+      .detail-action strong { color: var(--ok); display: block; margin-bottom: 2px; font-size: 12px; }
+      .detail-cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        margin-bottom: 18px;
+      }
+      .score-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        margin-bottom: 4px;
+      }
+      .track { height: 5px; background: var(--bg-inset); border-radius: 3px; overflow: hidden; margin-bottom: 8px; }
+      .fill { height: 100%; background: var(--accent-blue); }
+      .raw-box {
+        margin: 8px 0 0;
+        padding: 10px 12px;
+        background: #f3f5f7;
+        border: 1px solid var(--rule);
+        border-radius: 4px;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+
+      @media (max-width: 720px) {
+        .entry-summary { grid-template-columns: 1fr; gap: 8px; }
+        .entry-right { flex-direction: row; align-items: center; justify-content: space-between; }
+        .entry-detail { margin-left: 0; padding: 16px; }
+        .detail-cols { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="header">
+      <div class="header-inner">
+        <div>
+          <h1 class="site-title">Evidence-Driven Log IDS</h1>
+          <div class="site-note">Exploration 02 · Editorial Threat Briefing · Illustrative Sample Data</div>
+        </div>
+        <div class="header-actions">
+          <span class="health-text mono">API OK · DB OK · v1.0</span>
+          <button type="button" class="btn" id="ingest-btn">Ingest Log</button>
+          <button type="button" class="btn btn-accent" id="refresh-btn">Refresh</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <section class="ingest-sheet" id="ingest-sheet" hidden>
+        <form id="ingest-form" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;">
+          <input type="file" accept=".log,.txt,.jsonl" aria-label="Choose log file" />
+          <button type="submit" class="btn btn-accent">Simulate Sample Ingest</button>
+        </form>
+        <div id="ingest-msg" hidden style="margin-top:8px; font-size:12px; color:var(--ok);">
+          Simulated ingestion complete: 1,240/1,248 lines parsed · 3 incidents correlated.
+        </div>
+      </section>
+
+      <div class="briefing-bar">
+        <h2 class="briefing-headline">Incident Investigation Stream</h2>
+        <div class="briefing-counts tabular" id="counts-bar"></div>
+      </div>
+
+      <div class="controls">
+        <input id="q" class="input" type="text" placeholder="Search source IP, title, or service…" autocomplete="off" spellcheck="false" aria-label="Search incidents" />
+        <select id="sev" class="select" aria-label="Filter by severity">
+          <option value="">All Severities</option>
+          <option value="Critical">Critical</option>
+          <option value="High">High</option>
+          <option value="Medium">Medium</option>
+          <option value="Low">Low</option>
+        </select>
+        <select id="cat" class="select" aria-label="Filter by category">
+          <option value="">All Categories</option>
+          <option value="sqli">SQL Injection (RULE-001)</option>
+          <option value="xss">XSS Probe (RULE-002)</option>
+          <option value="path_traversal">Path Traversal (RULE-003)</option>
+          <option value="auth_failure_burst">Auth Failure Burst (RULE-004A)</option>
+          <option value="dir_scan">Directory Scan (RULE-005)</option>
+        </select>
+      </div>
+
+      <div id="stream"></div>
+    </main>
+
+    <script>
+      const INCIDENTS = [
+        {
+          id: "INC-20261203-0041",
+          title: "SQL Injection Probe on Login Endpoint",
+          severity: "Critical",
+          score: 91,
+          category: "sqli",
+          ip: "203.0.113.42",
+          service: "auth-gateway",
+          eventsCount: 14,
+          pathsCount: 6,
+          rules: ["RULE-001", "RULE-004A"],
+          lastSeen: "2026-12-03 00:14:52 UTC",
+          breakdown: { base_weight: 38, frequency_factor: 22, response_context_factor: 5, path_breadth_factor: 26 },
+          action: "Block or rate-limit 203.0.113.42 at the edge WAF, verify parameterized query enforcement on /api/v1/auth/login, and audit 200 responses.",
+          span: "username=admin' UNION SELECT 1,password_hash,3 FROM users--",
+          raw: '203.0.113.42 - admin [03/Dec/2026:00:14:52 +0000] "POST /api/v1/auth/login?username=admin\'%20UNION%20SELECT%201,password_hash,3%20FROM%20users-- HTTP/1.1" 200 1842'
+        },
+        {
+          id: "INC-20261203-0039",
+          title: "Path Traversal Attempt Targeting /etc/passwd",
+          severity: "Critical",
+          score: 84,
+          category: "path_traversal",
+          ip: "198.51.100.77",
+          service: "static-edge",
+          eventsCount: 9,
+          pathsCount: 5,
+          rules: ["RULE-003"],
+          lastSeen: "2026-12-03 00:11:30 UTC",
+          breakdown: { base_weight: 35, frequency_factor: 18, response_context_factor: 4, path_breadth_factor: 27 },
+          action: "Confirm static-edge canonicalizes encoded dot-dot sequences before filesystem lookup.",
+          span: "/assets/..%2f..%2f..%2fetc/passwd",
+          raw: '198.51.100.77 - - [03/Dec/2026:00:11:30 +0000] "GET /assets/..%2f..%2f..%2fetc/passwd HTTP/1.1" 403 162'
+        },
+        {
+          id: "INC-20261203-0036",
+          title: "Authentication Failure Burst Against Token Service",
+          severity: "High",
+          score: 74,
+          category: "auth_failure_burst",
+          ip: "203.0.113.42",
+          service: "auth-gateway",
+          eventsCount: 42,
+          pathsCount: 2,
+          rules: ["RULE-004A"],
+          lastSeen: "2026-12-03 00:02:19 UTC",
+          breakdown: { base_weight: 30, frequency_factor: 25, response_context_factor: 5, path_breadth_factor: 14 },
+          action: "Inspect svc_deploy credential rotation logs; source IP also triggered SQLi rules.",
+          span: "POST /oauth/token -> 401 (x42)",
+          raw: '{"src_ip":"203.0.113.42","service":"auth-gateway","method":"POST","path":"/oauth/token","status":401,"user":"svc_deploy"}'
+        },
+        {
+          id: "INC-20261203-0029",
+          title: "Automated Directory & Admin Path Enumeration",
+          severity: "Medium",
+          score: 52,
+          category: "dir_scan",
+          ip: "198.51.100.204",
+          service: "web-portal",
+          eventsCount: 27,
+          pathsCount: 24,
+          rules: ["RULE-005"],
+          lastSeen: "2026-12-02 23:23:47 UTC",
+          breakdown: { base_weight: 20, frequency_factor: 15, response_context_factor: 0, path_breadth_factor: 17 },
+          action: "Monitor 198.51.100.204; all 27 probes returned 404.",
+          span: "24 distinct sensitive paths -> 404",
+          raw: '198.51.100.204 - - [02/Dec/2026:23:23:47 +0000] "GET /.env HTTP/1.1" 404 153'
+        }
+      ];
+
+      const SEV_COLOR = { Critical: "var(--sev-critical)", High: "var(--sev-high)", Medium: "var(--sev-medium)", Low: "var(--sev-low)" };
+      const expanded = new Set(["INC-20261203-0041"]);
+      const state = { q: "", sev: "", cat: "" };
+
+      function renderCounts() {
+        const c = { Critical: 0, High: 0, Medium: 0, Low: 0 };
+        INCIDENTS.forEach(i => c[i.severity]++);
+        document.getElementById("counts-bar").innerHTML = `
+          <span><strong>${INCIDENTS.length}</strong> Total</span>
+          <span style="color:var(--sev-critical)"><strong>${c.Critical}</strong> Critical</span>
+          <span style="color:var(--sev-high)"><strong>${c.High}</strong> High</span>
+          <span style="color:var(--sev-medium)"><strong>${c.Medium}</strong> Medium</span>
+        `;
+      }
+
+      function renderStream() {
+        const q = state.q.trim().toLowerCase();
+        const items = INCIDENTS.filter(i => {
+          if (state.sev && i.severity !== state.sev) return false;
+          if (state.cat && i.category !== state.cat) return false;
+          if (q && !`${i.title} ${i.ip} ${i.service}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        const priority = items.filter(i => i.severity === "Critical" || i.severity === "High");
+        const secondary = items.filter(i => i.severity === "Medium" || i.severity === "Low");
+
+        const renderEntry = (i) => {
+          const isOpen = expanded.has(i.id);
+          const bars = [
+            ["Rule Base Weight", i.breakdown.base_weight, 40],
+            ["Event Frequency", i.breakdown.frequency_factor, 25],
+            ["Response Context", i.breakdown.response_context_factor, 5],
+            ["Path Breadth", i.breakdown.path_breadth_factor, 30]
+          ].map(([l, v, m]) => `
+            <div>
+              <div class="score-row"><span>${l}</span><span class="mono tabular">${v}/${m}</span></div>
+              <div class="track"><div class="fill" style="width:${Math.round((v/m)*100)}%"></div></div>
+            </div>`).join("");
+
+          return `
+            <article class="entry">
+              <div class="entry-summary">
+                <div class="entry-sev" style="color:${SEV_COLOR[i.severity]}">${i.severity}</div>
+                <div>
+                  <button type="button" class="entry-title-btn" data-toggle="${i.id}" aria-expanded="${isOpen}">
+                    ${i.title}
+                  </button>
+                  <div class="entry-meta">
+                    <span class="mono">${i.ip}</span>
+                    <span>${i.service}</span>
+                    <span class="mono">${i.rules.join(", ")}</span>
+                    <span class="tabular">${i.eventsCount} events · ${i.pathsCount} paths</span>
+                    <span class="tabular">${i.lastSeen}</span>
+                  </div>
+                </div>
+                <div class="entry-right">
+                  <span class="entry-score">${i.score}/100</span>
+                  <button type="button" class="btn" data-toggle="${i.id}" aria-expanded="${isOpen}">
+                    ${isOpen ? "Hide Evidence" : "Read Evidence"}
+                  </button>
+                </div>
+              </div>
+              <div class="entry-detail" ${isOpen ? "" : "hidden"}>
+                <div class="detail-action">
+                  <strong>Recommended Operator Action</strong>
+                  ${i.action}
+                </div>
+                <div class="detail-cols">${bars}</div>
+                <div style="font-size:12px; font-weight:600; color:var(--ink-soft);">Matched Span &amp; Raw Log Evidence</div>
+                <pre class="raw-box">${i.span}</pre>
+                <pre class="raw-box">${i.raw}</pre>
+              </div>
+            </article>`;
+        };
+
+        let html = "";
+        if (priority.length) html += `<h3 class="stream-group-title">Priority Triage (Critical &amp; High)</h3>` + priority.map(renderEntry).join("");
+        if (secondary.length) html += `<h3 class="stream-group-title">Monitoring &amp; Lower Severity</h3>` + secondary.map(renderEntry).join("");
+        document.getElementById("stream").innerHTML = html || `<p style="color:var(--ink-muted); padding:24px 0;">No incidents match the current filters.</p>`;
+      }
+
+      document.getElementById("stream").addEventListener("click", e => {
+        const btn = e.target.closest("[data-toggle]");
+        if (!btn) return;
+        const id = btn.dataset.toggle;
+        if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
+        renderStream();
+      });
+      document.getElementById("q").addEventListener("input", e => { state.q = e.target.value; renderStream(); });
+      document.getElementById("sev").addEventListener("change", e => { state.sev = e.target.value; renderStream(); });
+      document.getElementById("cat").addEventListener("change", e => { state.cat = e.target.value; renderStream(); });
+      document.getElementById("ingest-btn").addEventListener("click", () => {
+        const el = document.getElementById("ingest-sheet");
+        el.hidden = !el.hidden;
+      });
+      document.getElementById("ingest-form").addEventListener("submit", e => {
+        e.preventDefault();
+        document.getElementById("ingest-msg").hidden = false;
+      });
+
+      renderCounts();
+      renderStream();
+    </script>
+  </body>
+</html>

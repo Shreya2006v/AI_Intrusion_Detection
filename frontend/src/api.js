@@ -25,7 +25,8 @@ async function requestJson(path, options = {}) {
   let response;
   try {
     response = await fetch(`${API_BASE}${path}`, options);
-  } catch {
+  } catch (err) {
+    if (err && err.name === "AbortError") throw err;
     throw new ApiError(
       "Cannot reach the backend API. Ensure the Flask server is running on port 5000.",
       0
@@ -56,12 +57,12 @@ export function ingestLogFile(file) {
   });
 }
 
-export function getIncidents({ page = 1, limit = 25, severity = "", category = "", q = "" } = {}) {
+export function getIncidents({ page = 1, limit = 25, severity = "", category = "", q = "", signal } = {}) {
   const params = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (severity) params.set("severity", severity);
   if (category) params.set("category", category);
   if (q.trim()) params.set("q", q.trim());
-  return requestJson(`/api/incidents?${params.toString()}`);
+  return requestJson(`/api/incidents?${params.toString()}`, signal ? { signal } : undefined);
 }
 
 export function getIncidentDetails(incidentId) {

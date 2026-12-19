@@ -1,0 +1,1891 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#090B0E" />
+    <title>Forensic Intelligence Console — Prototype</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-canvas: #090b0e;
+        --bg-surface: #10141a;
+        --bg-elevated: #161b22;
+        --bg-inset: #0b0e13;
+        --bg-hover: #181e26;
+        --bg-selected: #17202e;
+
+        --border-subtle: #21262d;
+        --border-strong: #30363d;
+
+        --text-primary: #e6edf3;
+        --text-secondary: #8b949e;
+        --text-muted: #7d8590;
+
+        --accent: #388bfd;
+        --accent-hover: #58a6ff;
+        --accent-tint: rgba(56, 139, 253, 0.12);
+
+        --sev-critical-fg: #f85149;
+        --sev-critical-bg: #2a1215;
+        --sev-critical-bd: #6e2629;
+
+        --sev-high-fg: #db6d28;
+        --sev-high-bg: #29180d;
+        --sev-high-bd: #6b3818;
+
+        --sev-medium-fg: #d29922;
+        --sev-medium-bg: #261d0b;
+        --sev-medium-bd: #634914;
+
+        --sev-low-fg: #8b949e;
+        --sev-low-bg: #181d24;
+        --sev-low-bd: #30363d;
+
+        --ok-fg: #3fb950;
+        --ok-bg: #102316;
+        --ok-bd: #235332;
+
+        --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+        --radius-sm: 4px;
+        --radius-md: 6px;
+        --radius-lg: 8px;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        color-scheme: dark;
+        background-color: var(--bg-canvas);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        font-size: 14px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background-color: var(--bg-canvas);
+        color: var(--text-primary);
+      }
+
+      ::selection {
+        background-color: rgba(56, 139, 253, 0.3);
+        color: var(--text-primary);
+      }
+
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--bg-canvas);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--border-strong);
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: var(--text-muted);
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      .skip-link {
+        position: absolute;
+        left: 16px;
+        top: -48px;
+        z-index: 100;
+        padding: 8px 12px;
+        background: var(--accent);
+        color: #ffffff;
+        font-weight: 500;
+        border-radius: var(--radius-md);
+        text-decoration: none;
+        transition: top 150ms ease;
+      }
+      .skip-link:focus {
+        top: 12px;
+      }
+
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+
+      button {
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .mono {
+        font-family: var(--font-mono);
+      }
+      .tabular {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Command Bar */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        background-color: var(--bg-surface);
+        border-bottom: 1px solid var(--border-subtle);
+      }
+      .topbar-inner {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 10px 24px;
+        min-height: 56px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .brand-icon {
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        border-radius: var(--radius-md);
+        background-color: var(--bg-elevated);
+        border: 1px solid var(--border-strong);
+        color: var(--text-primary);
+        flex-shrink: 0;
+      }
+      .brand-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: var(--text-primary);
+        white-space: nowrap;
+      }
+      .proto-tag {
+        font-size: 11px;
+        font-weight: 500;
+        padding: 2px 8px;
+        border-radius: var(--radius-sm);
+        background-color: var(--bg-elevated);
+        border: 1px solid var(--border-strong);
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+      .topbar-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .health-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 10px;
+        border-radius: var(--radius-md);
+        background-color: var(--bg-inset);
+        border: 1px solid var(--border-subtle);
+        font-size: 12px;
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+      .health-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background-color: var(--ok-fg);
+        flex-shrink: 0;
+      }
+
+      /* Buttons */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 34px;
+        padding: 6px 12px;
+        font-size: 13px;
+        font-weight: 500;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-elevated);
+        color: var(--text-primary);
+        transition: background-color 150ms ease, border-color 150ms ease;
+      }
+      .btn:hover:not(:disabled) {
+        background-color: var(--bg-hover);
+        border-color: var(--text-muted);
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .btn-primary {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+      }
+      .btn-primary:hover:not(:disabled) {
+        background-color: var(--accent-hover);
+        border-color: var(--accent-hover);
+      }
+      .btn-ghost {
+        background-color: transparent;
+        border-color: transparent;
+        color: var(--text-secondary);
+      }
+      .btn-ghost:hover:not(:disabled) {
+        background-color: var(--bg-elevated);
+        color: var(--text-primary);
+      }
+
+      /* Main Container */
+      .container {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      /* Collapsible Ingestion Panel */
+      .ingest-panel {
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        padding: 16px 20px;
+      }
+      .ingest-panel[hidden] {
+        display: none;
+      }
+      .ingest-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+      .ingest-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+      .ingest-form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+      }
+      .file-drop {
+        flex: 1 1 280px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 12px;
+        background-color: var(--bg-inset);
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius-md);
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+      .file-drop input[type="file"] {
+        font-size: 12px;
+        color: var(--text-secondary);
+        max-width: 100%;
+      }
+      .ingest-hint {
+        margin: 8px 0 0;
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+      .ingest-feedback {
+        margin-top: 12px;
+        padding: 10px 12px;
+        border-radius: var(--radius-md);
+        font-size: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        background-color: var(--ok-bg);
+        border: 1px solid var(--ok-bd);
+        color: #aff5b4;
+      }
+      .ingest-feedback[hidden] {
+        display: none;
+      }
+
+      /* Compact Severity Summary Strip */
+      .severity-strip {
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        padding: 14px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .severity-buttons {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .sev-stat {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 12px;
+        background-color: var(--bg-inset);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        text-align: left;
+        transition: border-color 150ms ease, background-color 150ms ease;
+      }
+      .sev-stat:hover {
+        background-color: var(--bg-hover);
+        border-color: var(--border-strong);
+      }
+      .sev-stat[aria-pressed="true"] {
+        background-color: var(--bg-selected);
+        border-color: var(--accent);
+      }
+      .sev-stat-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-secondary);
+      }
+      .sev-stat[aria-pressed="true"] .sev-stat-label {
+        color: var(--text-primary);
+      }
+      .sev-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .sev-stat-count {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+      .proportion-bar {
+        height: 4px;
+        width: 100%;
+        border-radius: 2px;
+        background-color: var(--bg-inset);
+        overflow: hidden;
+        display: flex;
+        gap: 2px;
+      }
+      .proportion-seg {
+        height: 100%;
+        transition: width 200ms ease;
+      }
+
+      /* Filter Bar */
+      .filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+      }
+      .search-wrap {
+        position: relative;
+        flex: 1 1 280px;
+        display: flex;
+        align-items: center;
+      }
+      .search-icon {
+        position: absolute;
+        left: 11px;
+        color: var(--text-muted);
+        pointer-events: none;
+      }
+      .input,
+      .select {
+        min-height: 36px;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        color: var(--text-primary);
+        font-size: 13px;
+        transition: border-color 150ms ease;
+      }
+      .input {
+        width: 100%;
+        padding: 7px 34px 7px 34px;
+      }
+      .input::placeholder {
+        color: var(--text-muted);
+      }
+      .select {
+        padding: 7px 10px;
+        background-color: var(--bg-surface);
+        color: var(--text-primary);
+      }
+      .clear-search {
+        position: absolute;
+        right: 6px;
+        width: 24px;
+        height: 24px;
+        display: grid;
+        place-items: center;
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        border-radius: var(--radius-sm);
+      }
+      .clear-search:hover {
+        color: var(--text-primary);
+        background-color: var(--bg-elevated);
+      }
+      .clear-search[hidden] {
+        display: none;
+      }
+
+      /* Queue Section */
+      .queue-section {
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+      }
+      .queue-toolbar {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .queue-heading {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+      .queue-meta {
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+
+      /* Desktop Forensic Table */
+      .table-wrap {
+        width: 100%;
+        overflow-x: auto;
+      }
+      table.forensic-table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+      }
+      .forensic-table thead th {
+        padding: 10px 14px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        background-color: var(--bg-elevated);
+        border-bottom: 1px solid var(--border-subtle);
+        white-space: nowrap;
+      }
+      .forensic-table tbody tr {
+        border-bottom: 1px solid var(--border-subtle);
+        cursor: pointer;
+        transition: background-color 120ms ease;
+      }
+      .forensic-table tbody tr:last-child {
+        border-bottom: none;
+      }
+      .forensic-table tbody tr:hover {
+        background-color: var(--bg-hover);
+      }
+      .forensic-table tbody tr[aria-selected="true"] {
+        background-color: var(--bg-selected);
+      }
+      .forensic-table td {
+        padding: 12px 14px;
+        vertical-align: middle;
+        font-size: 13px;
+      }
+
+      .row-trigger {
+        background: none;
+        border: none;
+        padding: 0;
+        text-align: left;
+        color: var(--text-primary);
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .row-trigger:hover {
+        color: var(--accent-hover);
+      }
+
+      .sub-meta {
+        margin-top: 3px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+
+      /* Severity Badges */
+      .sev-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 8px;
+        border-radius: var(--radius-sm);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        border: 1px solid transparent;
+        white-space: nowrap;
+      }
+      .sev-Critical {
+        color: var(--sev-critical-fg);
+        background-color: var(--sev-critical-bg);
+        border-color: var(--sev-critical-bd);
+      }
+      .sev-High {
+        color: var(--sev-high-fg);
+        background-color: var(--sev-high-bg);
+        border-color: var(--sev-high-bd);
+      }
+      .sev-Medium {
+        color: var(--sev-medium-fg);
+        background-color: var(--sev-medium-bg);
+        border-color: var(--sev-medium-bd);
+      }
+      .sev-Low {
+        color: var(--sev-low-fg);
+        background-color: var(--sev-low-bg);
+        border-color: var(--sev-low-bd);
+      }
+
+      .tag-nat {
+        font-size: 11px;
+        padding: 1px 6px;
+        border-radius: var(--radius-sm);
+        background-color: var(--sev-medium-bg);
+        border: 1px solid var(--sev-medium-bd);
+        color: var(--sev-medium-fg);
+      }
+
+      .score-cell {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+        color: var(--text-primary);
+        white-space: nowrap;
+      }
+      .score-max {
+        color: var(--text-muted);
+        font-weight: 400;
+      }
+
+      /* Mobile Card List (shown < 768px) */
+      .mobile-list {
+        display: none;
+      }
+      .mobile-card {
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .mobile-card:last-child {
+        border-bottom: none;
+      }
+      .mobile-card[aria-selected="true"] {
+        background-color: var(--bg-selected);
+      }
+      .mobile-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .mobile-card-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+      .mobile-card-meta {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 12px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .mobile-card-action {
+        margin-top: 4px;
+        min-height: 44px;
+        width: 100%;
+      }
+
+      .empty-state {
+        padding: 48px 24px;
+        text-align: center;
+        color: var(--text-secondary);
+      }
+      .empty-state p {
+        margin: 0 0 12px;
+      }
+
+      .queue-footer {
+        padding: 10px 16px;
+        border-top: 1px solid var(--border-subtle);
+        background-color: var(--bg-elevated);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .pagination {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      /* Slide-Over Forensic Inspector */
+      .drawer-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background-color: rgba(9, 11, 14, 0.72);
+        display: flex;
+        justify-content: flex-end;
+      }
+      .drawer-backdrop[hidden] {
+        display: none;
+      }
+      .drawer {
+        width: 100%;
+        max-width: 680px;
+        height: 100%;
+        background-color: var(--bg-surface);
+        border-left: 1px solid var(--border-strong);
+        display: flex;
+        flex-direction: column;
+        box-shadow: -12px 0 36px rgba(0, 0, 0, 0.55);
+        transform: translateX(0);
+        transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .drawer-header {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        background-color: var(--bg-surface);
+      }
+      .drawer-title-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+      .drawer-title {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 600;
+        color: var(--text-primary);
+        text-wrap: balance;
+      }
+      .drawer-id {
+        margin: 4px 0 0;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .drawer-body {
+        flex: 1;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .meta-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .meta-cell {
+        padding: 10px 12px;
+        background-color: var(--bg-inset);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+      }
+      .meta-label {
+        font-size: 11px;
+        color: var(--text-muted);
+        margin-bottom: 3px;
+      }
+      .meta-value {
+        font-size: 13px;
+        color: var(--text-primary);
+        word-break: break-word;
+      }
+      .meta-sub {
+        margin-top: 3px;
+        font-size: 11px;
+        color: var(--text-secondary);
+      }
+
+      .action-callout {
+        padding: 12px 14px;
+        background-color: var(--ok-bg);
+        border: 1px solid var(--ok-bd);
+        border-radius: var(--radius-md);
+      }
+      .action-callout-title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ok-fg);
+        margin-bottom: 4px;
+      }
+      .action-callout p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--text-primary);
+      }
+
+      .section-title {
+        margin: 0 0 10px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .score-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px 16px;
+        padding: 14px;
+        background-color: var(--bg-inset);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+      }
+      .score-bar-head {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        margin-bottom: 5px;
+      }
+      .score-track {
+        height: 6px;
+        background-color: var(--bg-elevated);
+        border-radius: 3px;
+        overflow: hidden;
+      }
+      .score-fill {
+        height: 100%;
+        background-color: var(--accent);
+        border-radius: 3px;
+      }
+
+      .evidence-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .evidence-item {
+        padding: 12px;
+        background-color: var(--bg-inset);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+      }
+      .evidence-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 6px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .evidence-tags {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .code-block {
+        margin: 6px 0 0;
+        padding: 8px 10px;
+        background-color: #06080a;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        font-family: var(--font-mono);
+        font-size: 12px;
+        line-height: 1.5;
+        color: #d2e0ee;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+      .code-span {
+        color: #f2cc60;
+      }
+      .copy-btn {
+        font-size: 11px;
+        padding: 2px 7px;
+        border-radius: var(--radius-sm);
+        background-color: var(--bg-elevated);
+        border: 1px solid var(--border-strong);
+        color: var(--text-secondary);
+      }
+      .copy-btn:hover {
+        color: var(--text-primary);
+      }
+
+      @media (max-width: 960px) {
+        .severity-buttons {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 767px) {
+        .topbar-inner {
+          padding: 10px 16px;
+        }
+        .container {
+          padding: 16px;
+          gap: 16px;
+        }
+        .severity-buttons {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .table-wrap {
+          display: none;
+        }
+        .mobile-list {
+          display: block;
+        }
+        .drawer {
+          max-width: 100%;
+          border-left: none;
+        }
+        .meta-grid,
+        .score-grid {
+          grid-template-columns: 1fr;
+        }
+        .btn {
+          min-height: 40px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#incident-queue">Skip to incident queue</a>
+
+    <!-- Top Command Bar -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+          </span>
+          <h1 class="brand-title">Evidence-Driven Log IDS</h1>
+          <span class="proto-tag" title="Illustrative prototype data; not connected to live API">
+            Prototype · Sample Data
+          </span>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="health-pill" aria-label="System health status">
+            <span class="health-dot" aria-hidden="true"></span>
+            <span class="mono">API OK · DB OK · Ruleset v1.0</span>
+          </div>
+          <button type="button" class="btn" id="toggle-ingest-btn" aria-expanded="false" aria-controls="ingest-panel">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            Ingest Log
+          </button>
+          <button type="button" class="btn" id="refresh-btn">Refresh</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Secondary Collapsible Log Ingestion Panel -->
+      <section class="ingest-panel" id="ingest-panel" aria-label="Log Ingestion" hidden>
+        <div class="ingest-header">
+          <h2 class="ingest-title">Log File Ingestion</h2>
+          <button type="button" class="btn btn-ghost" id="close-ingest-btn">Close</button>
+        </div>
+        <form class="ingest-form" id="ingest-form">
+          <div class="file-drop">
+            <label for="log-file-input" class="sr-only">Choose log file</label>
+            <input id="log-file-input" type="file" accept=".log,.txt,.jsonl" />
+            <span>Max 10&nbsp;MB</span>
+          </div>
+          <button type="submit" class="btn btn-primary">Simulate Sample Ingest</button>
+        </form>
+        <p class="ingest-hint">
+          Supported formats: Apache Combined, Nginx access logs, structured JSONL. (Prototype mode simulates ingestion summary without calling the backend.)
+        </p>
+        <div class="ingest-feedback" id="ingest-feedback" aria-live="polite" hidden>
+          <span>Status: <strong>Ingested (Prototype Simulation)</strong></span>
+          <span class="mono tabular">Parsed: 1,240/1,248</span>
+          <span class="mono tabular">Skipped: 8</span>
+          <span class="mono tabular">Incidents Created: 3</span>
+        </div>
+      </section>
+
+      <!-- Compact Severity Summary Strip -->
+      <section class="severity-strip" aria-label="Severity summary">
+        <div class="severity-buttons" id="severity-buttons"></div>
+        <div class="proportion-bar" id="proportion-bar" aria-hidden="true"></div>
+      </section>
+
+      <!-- Triage Filter Bar -->
+      <section class="filter-bar" aria-label="Incident filters">
+        <div class="search-wrap">
+          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <label for="search-input" class="sr-only">Search by source IP, title, or target service</label>
+          <input
+            id="search-input"
+            class="input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Filter by source IP, incident title, or service…"
+          />
+          <button type="button" class="clear-search" id="clear-search-btn" aria-label="Clear search" hidden>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <label for="severity-select" class="sr-only">Filter by severity</label>
+        <select id="severity-select" class="select">
+          <option value="">All Severities</option>
+          <option value="Critical">Critical</option>
+          <option value="High">High</option>
+          <option value="Medium">Medium</option>
+          <option value="Low">Low</option>
+        </select>
+
+        <label for="category-select" class="sr-only">Filter by rule category</label>
+        <select id="category-select" class="select">
+          <option value="">All Categories</option>
+          <option value="sqli">SQL Injection (RULE-001)</option>
+          <option value="xss">XSS Probe (RULE-002)</option>
+          <option value="path_traversal">Path Traversal (RULE-003)</option>
+          <option value="auth_failure_burst">Auth Failure Burst (RULE-004A)</option>
+          <option value="auth_request_burst">Auth Request Burst (RULE-004B)</option>
+          <option value="dir_scan">Directory Scan (RULE-005)</option>
+        </select>
+
+        <button type="button" class="btn" id="reset-filters-btn" hidden>Reset</button>
+      </section>
+
+      <!-- Primary Focus: Forensic Incident Queue -->
+      <section class="queue-section" id="incident-queue" aria-label="Correlated Incidents">
+        <div class="queue-toolbar">
+          <h2 class="queue-heading">Correlated Incidents</h2>
+          <span class="queue-meta tabular" id="queue-count-label">Showing 6 of 6 incidents</span>
+        </div>
+
+        <div class="table-wrap">
+          <table class="forensic-table">
+            <thead>
+              <tr>
+                <th scope="col">Severity</th>
+                <th scope="col">Score</th>
+                <th scope="col">Incident &amp; Rule Hits</th>
+                <th scope="col">Source IP</th>
+                <th scope="col">Target Service</th>
+                <th scope="col">Events / Paths</th>
+                <th scope="col">Last Seen (UTC)</th>
+              </tr>
+            </thead>
+            <tbody id="incident-table-body"></tbody>
+          </table>
+        </div>
+
+        <div class="mobile-list" id="incident-mobile-list"></div>
+
+        <div class="empty-state" id="empty-state" hidden>
+          <p>No sample incidents match the current filters.</p>
+          <button type="button" class="btn" id="empty-reset-btn">Reset Filters</button>
+        </div>
+
+        <div class="queue-footer">
+          <span class="tabular" id="page-indicator">Page 1 of 1</span>
+          <div class="pagination">
+            <button type="button" class="btn" disabled>Previous</button>
+            <button type="button" class="btn" disabled>Next</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Right-Side Slide-Over Incident Inspector -->
+    <div
+      class="drawer-backdrop"
+      id="drawer-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="drawer-title"
+      hidden
+    >
+      <aside class="drawer" id="inspector-drawer">
+        <div class="drawer-header">
+          <div>
+            <div class="drawer-title-row">
+              <span id="drawer-sev-badge" class="sev-badge"></span>
+              <span id="drawer-score-pill" class="mono tabular" style="font-size: 13px; font-weight: 600;"></span>
+            </div>
+            <h2 class="drawer-title" id="drawer-title">Incident Investigation</h2>
+            <p class="drawer-id mono" id="drawer-subtitle"></p>
+          </div>
+          <button type="button" class="btn" id="close-drawer-btn">Close</button>
+        </div>
+
+        <div class="drawer-body" id="drawer-body"></div>
+      </aside>
+    </div>
+
+    <script>
+      const SAMPLE_INCIDENTS = [
+        {
+          incident_id: "INC-20261203-0041",
+          title: "SQL Injection Probe on Login Endpoint",
+          severity: "Critical",
+          risk_score: 91,
+          category: "sqli",
+          src_ip: "203.0.113.42",
+          target_service: "auth-gateway",
+          reported_user: "admin",
+          is_multi_category_source: true,
+          event_count: 14,
+          distinct_paths: 6,
+          rule_ids: ["RULE-001", "RULE-004A"],
+          ruleset_version: "1.0",
+          status: "open",
+          first_seen_utc: "2026-12-03T00:08:11Z",
+          last_seen_utc: "2026-12-03T00:14:52Z",
+          score_breakdown: {
+            base_weight: 38,
+            frequency_factor: 22,
+            response_context_factor: 5,
+            path_breadth_factor: 26,
+          },
+          recommended_action:
+            "Block or rate-limit 203.0.113.42 at the edge WAF, verify parameterized query enforcement on /api/v1/auth/login, and audit successful 200 responses in this window.",
+          rule_hits: [
+            {
+              hit_id: "HIT-901",
+              rule_id: "RULE-001",
+              rule_version: "1.0",
+              matched_field: "query_string",
+              explanation: "Detected UNION SELECT SQL injection payload in login query parameter.",
+              matched_span: "username=admin' UNION SELECT 1,password_hash,3 FROM users--",
+            },
+            {
+              hit_id: "HIT-902",
+              rule_id: "RULE-004A",
+              rule_version: "1.0",
+              matched_field: "auth_outcome",
+              explanation: "Repeated authentication failures from same source within 60s window.",
+              matched_span: "11 consecutive 401 responses on /api/v1/auth/login",
+            },
+          ],
+          events: [
+            {
+              event_id: "EV-101",
+              line_number: 412,
+              timestamp_utc: "2026-12-03T00:14:52Z",
+              timestamp_parsed: true,
+              method: "POST",
+              normalized_path: "/api/v1/auth/login",
+              status_code: 200,
+              auth_outcome: "failure",
+              raw_line_truncated: false,
+              raw_line:
+                '203.0.113.42 - admin [03/Dec/2026:00:14:52 +0000] "POST /api/v1/auth/login?username=admin\'%20UNION%20SELECT%201,password_hash,3%20FROM%20users-- HTTP/1.1" 200 1842',
+            },
+            {
+              event_id: "EV-100",
+              line_number: 398,
+              timestamp_utc: "2026-12-03T00:08:11Z",
+              timestamp_parsed: true,
+              method: "GET",
+              normalized_path: "/api/v1/users/profile",
+              status_code: 401,
+              auth_outcome: "failure",
+              raw_line_truncated: false,
+              raw_line:
+                '203.0.113.42 - - [03/Dec/2026:00:08:11 +0000] "GET /api/v1/users/profile?id=1%20OR%201=1 HTTP/1.1" 401 214',
+            },
+          ],
+        },
+        {
+          incident_id: "INC-20261203-0039",
+          title: "Path Traversal Attempt Targeting /etc/passwd",
+          severity: "Critical",
+          risk_score: 84,
+          category: "path_traversal",
+          src_ip: "198.51.100.77",
+          target_service: "static-edge",
+          reported_user: null,
+          is_multi_category_source: false,
+          event_count: 9,
+          distinct_paths: 5,
+          rule_ids: ["RULE-003"],
+          ruleset_version: "1.0",
+          status: "open",
+          first_seen_utc: "2026-12-03T00:04:09Z",
+          last_seen_utc: "2026-12-03T00:11:30Z",
+          score_breakdown: {
+            base_weight: 35,
+            frequency_factor: 18,
+            response_context_factor: 4,
+            path_breadth_factor: 27,
+          },
+          recommended_action:
+            "Confirm static-edge canonicalizes encoded dot-dot sequences before filesystem lookup and ensure no 200 response leaked host configuration.",
+          rule_hits: [
+            {
+              hit_id: "HIT-884",
+              rule_id: "RULE-003",
+              rule_version: "1.0",
+              matched_field: "normalized_path",
+              explanation: "Encoded directory traversal sequence targeting system credential file.",
+              matched_span: "/assets/..%2f..%2f..%2fetc/passwd",
+            },
+          ],
+          events: [
+            {
+              event_id: "EV-089",
+              line_number: 304,
+              timestamp_utc: "2026-12-03T00:11:30Z",
+              timestamp_parsed: true,
+              method: "GET",
+              normalized_path: "/assets/../../../etc/passwd",
+              status_code: 403,
+              auth_outcome: "none",
+              raw_line_truncated: false,
+              raw_line:
+                '198.51.100.77 - - [03/Dec/2026:00:11:30 +0000] "GET /assets/..%2f..%2f..%2fetc/passwd HTTP/1.1" 403 162',
+            },
+          ],
+        },
+        {
+          incident_id: "INC-20261203-0036",
+          title: "Authentication Failure Burst Against Token Service",
+          severity: "High",
+          risk_score: 74,
+          category: "auth_failure_burst",
+          src_ip: "203.0.113.42",
+          target_service: "auth-gateway",
+          reported_user: "svc_deploy",
+          is_multi_category_source: true,
+          event_count: 42,
+          distinct_paths: 2,
+          rule_ids: ["RULE-004A"],
+          ruleset_version: "1.0",
+          status: "acknowledged",
+          first_seen_utc: "2026-12-02T23:55:02Z",
+          last_seen_utc: "2026-12-03T00:02:19Z",
+          score_breakdown: {
+            base_weight: 30,
+            frequency_factor: 25,
+            response_context_factor: 5,
+            path_breadth_factor: 14,
+          },
+          recommended_action:
+            "Inspect svc_deploy credential rotation logs; source IP 203.0.113.42 also triggered SQLi rules (verify whether shared NAT or compromised runner).",
+          rule_hits: [
+            {
+              hit_id: "HIT-870",
+              rule_id: "RULE-004A",
+              rule_version: "1.0",
+              matched_field: "auth_outcome",
+              explanation: "42 failed authentication attempts inside 120-second correlation window.",
+              matched_span: "POST /oauth/token -> 401 (x42)",
+            },
+          ],
+          events: [
+            {
+              event_id: "EV-072",
+              line_number: 215,
+              timestamp_utc: "2026-12-03T00:02:19Z",
+              timestamp_parsed: false,
+              method: "POST",
+              normalized_path: "/oauth/token",
+              status_code: 401,
+              auth_outcome: "failure",
+              raw_line_truncated: false,
+              raw_line:
+                '{"src_ip":"203.0.113.42","service":"auth-gateway","method":"POST","path":"/oauth/token","status":401,"user":"svc_deploy","auth":"failure"}',
+            },
+          ],
+        },
+        {
+          incident_id: "INC-20261203-0033",
+          title: "Reflected XSS Probe in Search Query Parameter",
+          severity: "High",
+          risk_score: 66,
+          category: "xss",
+          src_ip: "192.0.2.15",
+          target_service: "web-portal",
+          reported_user: null,
+          is_multi_category_source: false,
+          event_count: 6,
+          distinct_paths: 3,
+          rule_ids: ["RULE-002"],
+          ruleset_version: "1.0",
+          status: "open",
+          first_seen_utc: "2026-12-02T23:41:10Z",
+          last_seen_utc: "2026-12-02T23:44:05Z",
+          score_breakdown: {
+            base_weight: 30,
+            frequency_factor: 14,
+            response_context_factor: 4,
+            path_breadth_factor: 18,
+          },
+          recommended_action:
+            "Verify Content-Security-Policy headers and HTML output encoding on /search and /incidents endpoints.",
+          rule_hits: [
+            {
+              hit_id: "HIT-842",
+              rule_id: "RULE-002",
+              rule_version: "1.0",
+              matched_field: "query_string",
+              explanation: "Inline script/event-handler probe detected in query parameter.",
+              matched_span: "q=<svg onload=alert(document.domain)>",
+            },
+          ],
+          events: [
+            {
+              event_id: "EV-051",
+              line_number: 144,
+              timestamp_utc: "2026-12-02T23:44:05Z",
+              timestamp_parsed: true,
+              method: "GET",
+              normalized_path: "/search",
+              status_code: 200,
+              auth_outcome: "none",
+              raw_line_truncated: true,
+              original_line_length: 418,
+              raw_line:
+                '192.0.2.15 - - [02/Dec/2026:23:44:05 +0000] "GET /search?q=%3Csvg%20onload%3Dalert(document.domain)%3E HTTP/1.1" 200 4912 ... [truncated]',
+            },
+          ],
+        },
+        {
+          incident_id: "INC-20261203-0029",
+          title: "Automated Directory & Admin Path Enumeration",
+          severity: "Medium",
+          risk_score: 52,
+          category: "dir_scan",
+          src_ip: "198.51.100.204",
+          target_service: "web-portal",
+          reported_user: null,
+          is_multi_category_source: false,
+          event_count: 27,
+          distinct_paths: 24,
+          rule_ids: ["RULE-005"],
+          ruleset_version: "1.0",
+          status: "open",
+          first_seen_utc: "2026-12-02T23:20:01Z",
+          last_seen_utc: "2026-12-02T23:23:47Z",
+          score_breakdown: {
+            base_weight: 20,
+            frequency_factor: 15,
+            response_context_factor: 0,
+            path_breadth_factor: 17,
+          },
+          recommended_action:
+            "Monitor 198.51.100.204; all 27 probes returned 404. No exposed administrative panels detected.",
+          rule_hits: [
+            {
+              hit_id: "HIT-810",
+              rule_id: "RULE-005",
+              rule_version: "1.0",
+              matched_field: "normalized_path",
+              explanation: "High ratio of distinct 404 paths (.env, /wp-admin, /phpmyadmin) in 4m window.",
+              matched_span: "24 distinct sensitive paths -> 404",
+            },
+          ],
+          events: [
+            {
+              event_id: "EV-033",
+              line_number: 88,
+              timestamp_utc: "2026-12-02T23:23:47Z",
+              timestamp_parsed: true,
+              method: "GET",
+              normalized_path: "/.env",
+              status_code: 404,
+              auth_outcome: "none",
+              raw_line_truncated: false,
+              raw_line: '198.51.100.204 - - [02/Dec/2026:23:23:47 +0000] "GET /.env HTTP/1.1" 404 153',
+            },
+          ],
+        },
+        {
+          incident_id: "INC-20261203-0024",
+          title: "Elevated Auth Request Burst (Health-Check Client)",
+          severity: "Low",
+          risk_score: 28,
+          category: "auth_request_burst",
+          src_ip: "10.24.8.14",
+          target_service: "internal-api",
+          reported_user: "monitor_bot",
+          is_multi_category_source: false,
+          event_count: 19,
+          distinct_paths: 1,
+          rule_ids: ["RULE-004B"],
+          ruleset_version: "1.0",
+          status: "resolved",
+          first_seen_utc: "2026-12-02T22:50:00Z",
+          last_seen_utc: "2026-12-02T22:51:12Z",
+          score_breakdown: {
+            base_weight: 12,
+            frequency_factor: 10,
+            response_context_factor: 2,
+            path_breadth_factor: 4,
+          },
+          recommended_action:
+            "Confirm internal monitor_bot polling interval; traffic originated from internal subnet 10.24.8.0/24.",
+          rule_hits: [
+            {
+              hit_id: "HIT-791",
+              rule_id: "RULE-004B",
+              rule_version: "1.0",
+              matched_field: "normalized_path",
+              explanation: "Auth endpoint request rate exceeded baseline threshold.",
+              matched_span: "POST /api/v1/auth/verify (19 req / 72s)",
+            },
+          ],
+          events: [
+            {
+              event_id: "EV-012",
+              line_number: 19,
+              timestamp_utc: "2026-12-02T22:51:12Z",
+              timestamp_parsed: true,
+              method: "POST",
+              normalized_path: "/api/v1/auth/verify",
+              status_code: 200,
+              auth_outcome: "success",
+              raw_line_truncated: false,
+              raw_line:
+                '10.24.8.14 - monitor_bot [02/Dec/2026:22:51:12 +0000] "POST /api/v1/auth/verify HTTP/1.1" 200 96',
+            },
+          ],
+        },
+      ];
+
+      const SEVERITY_ORDER = ["Critical", "High", "Medium", "Low"];
+      const SEVERITY_COLORS = {
+        Critical: "var(--sev-critical-fg)",
+        High: "var(--sev-high-fg)",
+        Medium: "var(--sev-medium-fg)",
+        Low: "var(--sev-low-fg)",
+      };
+
+      const SCORE_FIELDS = [
+        { key: "base_weight", label: "Rule Base Weight", max: 40 },
+        { key: "frequency_factor", label: "Event Frequency", max: 25 },
+        { key: "response_context_factor", label: "Response Context (200/302)", max: 5 },
+        { key: "path_breadth_factor", label: "Path Breadth", max: 30 },
+      ];
+
+      const state = {
+        query: "",
+        severity: "",
+        category: "",
+        selectedId: null,
+        lastTriggerEl: null,
+      };
+
+      const els = {
+        toggleIngestBtn: document.getElementById("toggle-ingest-btn"),
+        closeIngestBtn: document.getElementById("close-ingest-btn"),
+        ingestPanel: document.getElementById("ingest-panel"),
+        ingestForm: document.getElementById("ingest-form"),
+        ingestFeedback: document.getElementById("ingest-feedback"),
+        refreshBtn: document.getElementById("refresh-btn"),
+        severityButtons: document.getElementById("severity-buttons"),
+        proportionBar: document.getElementById("proportion-bar"),
+        searchInput: document.getElementById("search-input"),
+        clearSearchBtn: document.getElementById("clear-search-btn"),
+        severitySelect: document.getElementById("severity-select"),
+        categorySelect: document.getElementById("category-select"),
+        resetFiltersBtn: document.getElementById("reset-filters-btn"),
+        emptyResetBtn: document.getElementById("empty-reset-btn"),
+        queueCountLabel: document.getElementById("queue-count-label"),
+        tableBody: document.getElementById("incident-table-body"),
+        mobileList: document.getElementById("incident-mobile-list"),
+        emptyState: document.getElementById("empty-state"),
+        drawerBackdrop: document.getElementById("drawer-backdrop"),
+        drawerTitle: document.getElementById("drawer-title"),
+        drawerSubtitle: document.getElementById("drawer-subtitle"),
+        drawerSevBadge: document.getElementById("drawer-sev-badge"),
+        drawerScorePill: document.getElementById("drawer-score-pill"),
+        drawerBody: document.getElementById("drawer-body"),
+        closeDrawerBtn: document.getElementById("close-drawer-btn"),
+      };
+
+      function escapeHtml(value) {
+        return String(value ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function renderSeveritySummary() {
+        const counts = { Critical: 0, High: 0, Medium: 0, Low: 0 };
+        for (const inc of SAMPLE_INCIDENTS) counts[inc.severity] += 1;
+        const total = SAMPLE_INCIDENTS.length;
+
+        const items = [
+          { key: "", label: "All Incidents", count: total, dot: "var(--accent)" },
+          ...SEVERITY_ORDER.map((sev) => ({
+            key: sev,
+            label: sev,
+            count: counts[sev],
+            dot: SEVERITY_COLORS[sev],
+          })),
+        ];
+
+        els.severityButtons.innerHTML = items
+          .map(
+            (item) => `
+          <button
+            type="button"
+            class="sev-stat"
+            data-sev="${item.key}"
+            aria-pressed="${state.severity === item.key ? "true" : "false"}"
+          >
+            <span class="sev-stat-label">
+              <span class="sev-dot" style="background-color: ${item.dot}" aria-hidden="true"></span>
+              ${item.label}
+            </span>
+            <span class="sev-stat-count">${item.count}</span>
+          </button>`
+          )
+          .join("");
+
+        els.proportionBar.innerHTML = SEVERITY_ORDER.map((sev) => {
+          const pct = total ? (counts[sev] / total) * 100 : 0;
+          return `<span class="proportion-seg" style="width:${pct}%; background-color:${SEVERITY_COLORS[sev]}"></span>`;
+        }).join("");
+      }
+
+      function getFilteredIncidents() {
+        const q = state.query.trim().toLowerCase();
+        return SAMPLE_INCIDENTS.filter((inc) => {
+          if (state.severity && inc.severity !== state.severity) return false;
+          if (state.category && inc.category !== state.category) return false;
+          if (q) {
+            const hay = `${inc.src_ip} ${inc.title} ${inc.target_service} ${inc.rule_ids.join(" ")}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+      }
+
+      function renderQueue() {
+        const filtered = getFilteredIncidents();
+        const hasFilters = Boolean(state.query.trim() || state.severity || state.category);
+        els.resetFiltersBtn.hidden = !hasFilters;
+        els.clearSearchBtn.hidden = !state.query;
+        els.queueCountLabel.textContent = `Showing ${filtered.length} of ${SAMPLE_INCIDENTS.length} incidents`;
+
+        if (filtered.length === 0) {
+          els.tableBody.innerHTML = "";
+          els.mobileList.innerHTML = "";
+          els.emptyState.hidden = false;
+          return;
+        }
+        els.emptyState.hidden = true;
+
+        els.tableBody.innerHTML = filtered
+          .map((inc) => {
+            const selected = state.selectedId === inc.incident_id;
+            return `
+          <tr data-row-id="${inc.incident_id}" aria-selected="${selected ? "true" : "false"}">
+            <td><span class="sev-badge sev-${inc.severity}">${inc.severity}</span></td>
+            <td class="score-cell">${inc.risk_score}<span class="score-max">/100</span></td>
+            <td>
+              <button type="button" class="row-trigger" data-inspect-id="${inc.incident_id}">
+                <span>${escapeHtml(inc.title)}</span>
+              </button>
+              <div class="sub-meta">
+                <span class="mono" style="color: var(--accent-hover);">${escapeHtml(inc.rule_ids.join(", "))}</span>
+                ${
+                  inc.is_multi_category_source
+                    ? '<span class="tag-nat" title="Same source IP observed in multiple categories; may reflect shared NAT/proxy.">Multi-category IP</span>'
+                    : ""
+                }
+              </div>
+            </td>
+            <td class="mono">${escapeHtml(inc.src_ip)}</td>
+            <td class="mono" style="color: var(--text-secondary);">${escapeHtml(inc.target_service)}</td>
+            <td class="mono tabular" style="color: var(--text-secondary);">${inc.event_count} / ${inc.distinct_paths} paths</td>
+            <td class="mono tabular" style="color: var(--text-secondary);">${escapeHtml(inc.last_seen_utc.replace("T", " ").replace("Z", "Z"))}</td>
+          </tr>`;
+          })
+          .join("");
+
+        els.mobileList.innerHTML = filtered
+          .map((inc) => {
+            const selected = state.selectedId === inc.incident_id;
+            return `
+          <article class="mobile-card" aria-selected="${selected ? "true" : "false"}">
+            <div class="mobile-card-top">
+              <span class="sev-badge sev-${inc.severity}">${inc.severity}</span>
+              <span class="score-cell">${inc.risk_score}<span class="score-max">/100</span></span>
+            </div>
+            <h3 class="mobile-card-title">${escapeHtml(inc.title)}</h3>
+            <div class="mobile-card-meta">
+              <span>IP: <span class="mono" style="color:var(--text-primary)">${escapeHtml(inc.src_ip)}</span></span>
+              <span>Svc: <span class="mono" style="color:var(--text-primary)">${escapeHtml(inc.target_service)}</span></span>
+              <span>Rules: <span class="mono" style="color:var(--accent-hover)">${escapeHtml(inc.rule_ids.join(", "))}</span></span>
+              <span class="tabular">${inc.event_count} events · ${inc.distinct_paths} paths</span>
+            </div>
+            <button type="button" class="btn mobile-card-action" data-inspect-id="${inc.incident_id}">
+              Inspect Evidence
+            </button>
+          </article>`;
+          })
+          .join("");
+      }
+
+      function openInspector(incidentId, triggerEl) {
+        const inc = SAMPLE_INCIDENTS.find((item) => item.incident_id === incidentId);
+        if (!inc) return;
+
+        state.selectedId = incidentId;
+        state.lastTriggerEl = triggerEl || null;
+        renderQueue();
+
+        els.drawerSevBadge.className = `sev-badge sev-${inc.severity}`;
+        els.drawerSevBadge.textContent = inc.severity;
+        els.drawerScorePill.textContent = `Score ${inc.risk_score}/100`;
+        els.drawerTitle.textContent = inc.title;
+        els.drawerSubtitle.textContent = `${inc.incident_id} · Ruleset v${inc.ruleset_version} · Status: ${inc.status}`;
+
+        const scoreHtml = SCORE_FIELDS.map(({ key, label, max }) => {
+          const val = inc.score_breakdown[key] ?? 0;
+          const pct = Math.min(100, Math.round((val / max) * 100));
+          return `
+            <div>
+              <div class="score-bar-head">
+                <span style="color:var(--text-secondary)">${label}</span>
+                <span class="mono tabular">${val} / ${max}</span>
+              </div>
+              <div class="score-track"><div class="score-fill" style="width:${pct}%"></div></div>
+            </div>`;
+        }).join("");
+
+        const hitsHtml = inc.rule_hits
+          .map(
+            (hit) => `
+          <div class="evidence-item">
+            <div class="evidence-head">
+              <div class="evidence-tags">
+                <span class="mono" style="color:var(--accent-hover); font-weight:600;">${escapeHtml(hit.rule_id)}</span>
+                <span>v${escapeHtml(hit.rule_version)}</span>
+                <span>field: <code class="mono" style="color:var(--text-primary)">${escapeHtml(hit.matched_field)}</code></span>
+              </div>
+              <button type="button" class="copy-btn" data-copy="${escapeHtml(hit.matched_span)}">Copy span</button>
+            </div>
+            <div style="font-size:13px; color:var(--text-primary);">${escapeHtml(hit.explanation)}</div>
+            <pre class="code-block code-span">${escapeHtml(hit.matched_span)}</pre>
+          </div>`
+          )
+          .join("");
+
+        const eventsHtml = inc.events
+          .map(
+            (ev) => `
+          <div class="evidence-item">
+            <div class="evidence-head">
+              <div class="evidence-tags mono tabular">
+                <span>line #${ev.line_number}</span>
+                <span>${escapeHtml(ev.timestamp_utc)}${ev.timestamp_parsed ? "" : " (fallback)"}</span>
+                <span style="color:var(--text-primary)">${escapeHtml(ev.method)} ${escapeHtml(ev.normalized_path)}</span>
+                <span>status: ${ev.status_code ?? "-"}</span>
+                <span>auth: ${escapeHtml(ev.auth_outcome)}</span>
+              </div>
+              <button type="button" class="copy-btn" data-copy="${escapeHtml(ev.raw_line)}">Copy line</button>
+            </div>
+            ${
+              ev.raw_line_truncated
+                ? `<div style="font-size:11px; color:var(--sev-medium-fg); margin-bottom:4px;">Truncated (${ev.original_line_length} chars original)</div>`
+                : ""
+            }
+            <pre class="code-block">${escapeHtml(ev.raw_line)}</pre>
+          </div>`
+          )
+          .join("");
+
+        els.drawerBody.innerHTML = `
+          <div class="meta-grid">
+            <div class="meta-cell">
+              <div class="meta-label">Source IP</div>
+              <div class="meta-value mono">${escapeHtml(inc.src_ip)}</div>
+              ${
+                inc.is_multi_category_source
+                  ? '<div class="meta-sub" style="color:var(--sev-medium-fg)">Multi-category source (may reflect NAT/proxy)</div>'
+                  : ""
+              }
+            </div>
+            <div class="meta-cell">
+              <div class="meta-label">Target Service</div>
+              <div class="meta-value mono">${escapeHtml(inc.target_service)}</div>
+              <div class="meta-sub">User: ${inc.reported_user ? `${escapeHtml(inc.reported_user)} (unverified)` : "absent"}</div>
+            </div>
+            <div class="meta-cell">
+              <div class="meta-label">Scope</div>
+              <div class="meta-value tabular">${inc.event_count} events · ${inc.distinct_paths} distinct paths</div>
+            </div>
+            <div class="meta-cell">
+              <div class="meta-label">Correlation Window (UTC)</div>
+              <div class="meta-value mono tabular" style="font-size:12px">${escapeHtml(inc.first_seen_utc)} → ${escapeHtml(inc.last_seen_utc)}</div>
+            </div>
+          </div>
+
+          <div class="action-callout">
+            <div class="action-callout-title">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="9 11 12 14 22 4" />
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+              </svg>
+              Recommended Operator Action
+            </div>
+            <p>${escapeHtml(inc.recommended_action)}</p>
+          </div>
+
+          <section>
+            <h3 class="section-title">Explainable Risk Score Breakdown</h3>
+            <div class="score-grid">${scoreHtml}</div>
+          </section>
+
+          <section>
+            <h3 class="section-title">Rule Matches (${inc.rule_hits.length})</h3>
+            <div class="evidence-list">${hitsHtml}</div>
+          </section>
+
+          <section>
+            <h3 class="section-title">Linked Log Evidence (${inc.events.length})</h3>
+            <div class="evidence-list">${eventsHtml}</div>
+          </section>
+        `;
+
+        els.drawerBackdrop.hidden = false;
+        els.closeDrawerBtn.focus();
+      }
+
+      function closeInspector() {
+        if (els.drawerBackdrop.hidden) return;
+        els.drawerBackdrop.hidden = true;
+        state.selectedId = null;
+        renderQueue();
+        if (state.lastTriggerEl && typeof state.lastTriggerEl.focus === "function") {
+          state.lastTriggerEl.focus();
+        }
+      }
+
+      function resetFilters() {
+        state.query = "";
+        state.severity = "";
+        state.category = "";
+        els.searchInput.value = "";
+        els.severitySelect.value = "";
+        els.categorySelect.value = "";
+        renderSeveritySummary();
+        renderQueue();
+      }
+
+      // Event Wiring
+      els.toggleIngestBtn.addEventListener("click", () => {
+        const isOpen = !els.ingestPanel.hidden;
+        els.ingestPanel.hidden = isOpen;
+        els.toggleIngestBtn.setAttribute("aria-expanded", String(!isOpen));
+      });
+      els.closeIngestBtn.addEventListener("click", () => {
+        els.ingestPanel.hidden = true;
+        els.toggleIngestBtn.setAttribute("aria-expanded", "false");
+        els.toggleIngestBtn.focus();
+      });
+      els.ingestForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        els.ingestFeedback.hidden = false;
+      });
+
+      els.refreshBtn.addEventListener("click", () => {
+        els.refreshBtn.textContent = "Refreshed";
+        setTimeout(() => {
+          els.refreshBtn.textContent = "Refresh";
+        }, 900);
+      });
+
+      els.severityButtons.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-sev]");
+        if (!btn) return;
+        state.severity = btn.getAttribute("data-sev") || "";
+        els.severitySelect.value = state.severity;
+        renderSeveritySummary();
+        renderQueue();
+      });
+
+      els.searchInput.addEventListener("input", (e) => {
+        state.query = e.target.value;
+        renderQueue();
+      });
+      els.clearSearchBtn.addEventListener("click", () => {
+        state.query = "";
+        els.searchInput.value = "";
+        els.searchInput.focus();
+        renderQueue();
+      });
+      els.severitySelect.addEventListener("change", (e) => {
+        state.severity = e.target.value;
+        renderSeveritySummary();
+        renderQueue();
+      });
+      els.categorySelect.addEventListener("change", (e) => {
+        state.category = e.target.value;
+        renderQueue();
+      });
+      els.resetFiltersBtn.addEventListener("click", resetFilters);
+      els.emptyResetBtn.addEventListener("click", resetFilters);
+
+      document.addEventListener("click", (e) => {
+        const inspectBtn = e.target.closest("[data-inspect-id]");
+        if (inspectBtn) {
+          openInspector(inspectBtn.getAttribute("data-inspect-id"), inspectBtn);
+          return;
+        }
+        const rowEl = e.target.closest("tr[data-row-id]");
+        if (rowEl) {
+          const trigger = rowEl.querySelector("[data-inspect-id]");
+          openInspector(rowEl.getAttribute("data-row-id"), trigger || rowEl);
+          return;
+        }
+        const copyBtn = e.target.closest("[data-copy]");
+        if (copyBtn && navigator.clipboard) {
+          navigator.clipboard
+            .writeText(copyBtn.getAttribute("data-copy") || "")
+            .then(() => {
+              const orig = copyBtn.textContent;
+              copyBtn.textContent = "Copied";
+              setTimeout(() => {
+                copyBtn.textContent = orig;
+              }, 1000);
+            })
+            .catch(() => {});
+        }
+      });
+
+      els.closeDrawerBtn.addEventListener("click", closeInspector);
+      els.drawerBackdrop.addEventListener("click", (e) => {
+        if (e.target === els.drawerBackdrop) closeInspector();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeInspector();
+      });
+
+      renderSeveritySummary();
+      renderQueue();
+    </script>
+  </body>
+</html>

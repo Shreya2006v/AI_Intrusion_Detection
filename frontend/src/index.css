@@ -1,1 +1,126 @@
 @import "tailwindcss";
+
+:root {
+  --bg-ground: #f8f9fb;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f3f6;
+  --bg-hover: #f4f6f9;
+  --bg-selected: #eef4ff;
+
+  --border-hairline: #e5e7eb;
+  --border-strong: #d1d5db;
+
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #5b6370;
+
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-fg: #ffffff;
+
+  --ok: #16a34a;
+  --ok-bg: #f0fdf4;
+  --ok-bd: #bbf7d0;
+
+  --err: #dc2626;
+  --err-bg: #fef2f2;
+  --err-bd: #fecaca;
+
+  --sev-critical: #dc2626;
+  --sev-critical-bg: #fef2f2;
+  --sev-critical-bd: #fecaca;
+
+  --sev-high: #d97706;
+  --sev-high-bg: #fffbeb;
+  --sev-high-bd: #fde68a;
+
+  --sev-medium: #0284c7;
+  --sev-medium-bg: #f0f9ff;
+  --sev-medium-bd: #bae6fd;
+
+  --sev-low: #4b5563;
+  --sev-low-bg: #f3f4f6;
+  --sev-low-bd: #e5e7eb;
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html[data-resolved-theme="dark"] {
+  --bg-ground: #0c0e12;
+  --bg-surface: #13161c;
+  --bg-subtle: #1a1e26;
+  --bg-hover: #1f242e;
+  --bg-selected: #172338;
+
+  --border-hairline: #232833;
+  --border-strong: #323948;
+
+  --text-primary: #f3f4f6;
+  --text-secondary: #9ca3af;
+  --text-muted: #87909e;
+
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-fg: #ffffff;
+
+  --ok: #4ade80;
+  --ok-bg: rgba(74, 222, 128, 0.09);
+  --ok-bd: rgba(74, 222, 128, 0.25);
+
+  --err: #f87171;
+  --err-bg: rgba(248, 113, 113, 0.12);
+  --err-bd: rgba(248, 113, 113, 0.30);
+
+  --sev-critical: #f87171;
+  --sev-critical-bg: rgba(248, 113, 113, 0.12);
+  --sev-critical-bd: rgba(248, 113, 113, 0.30);
+
+  --sev-high: #fb923c;
+  --sev-high-bg: rgba(251, 146, 60, 0.12);
+  --sev-high-bd: rgba(251, 146, 60, 0.30);
+
+  --sev-medium: #38bdf8;
+  --sev-medium-bg: rgba(56, 189, 248, 0.12);
+  --sev-medium-bd: rgba(56, 189, 248, 0.30);
+
+  --sev-low: #9ca3af;
+  --sev-low-bg: rgba(156, 163, 175, 0.10);
+  --sev-low-bd: rgba(156, 163, 175, 0.25);
+}
+
+html {
+  background-color: var(--bg-ground);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-ground);
+  color: var(--text-primary);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+:is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
