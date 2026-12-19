@@ -5,7 +5,12 @@ from datetime import datetime
 from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
 
-from database import init_db, save_incident, get_all_incidents, clear_all_incidents, delete_single_incident
+from database import (
+    init_db, save_incident, get_all_incidents, clear_all_incidents, delete_single_incident,
+    delete_device_intrusion_alerts, get_all_devices, get_device_by_mac,
+    get_trusted_device_by_ip, upsert_device, update_device_status,
+    trust_all_devices, delete_device
+)
 from log_parser import parse_and_filter_logs
 from ai_engine import analyze_anomaly, map_vulnerability, generate_mitigation
 
@@ -171,6 +176,128 @@ def analyze_live_traffic():
         return jsonify({"status": "success", "processed_count": 1})
 
     return jsonify({"status": "safe", "processed_count": 0})
+
+
+def _trigger_device_ai_alert(ip_address: str, mac_address: str, hostname: str, alert_reason: str, timestamp: str):
+    """Runs the 3-agent AI pipeline for a rogue device or ARP spoofing event."""
+    raw_evidence = f"MAC:{mac_address} IP:{ip_address} Host:{hostname or 'Unknown'} Reason:{alert_reason}"
+    log_dict = {
+        "ip": ip_address,
+        "status": "NETWORK_ALERT",
+        "request": alert_reason,
+        "raw_evidence": raw_evidence,
+    }
+    anomaly = analyze_anomaly(log_dict)
+    vuln = map_vulnerability(anomaly)
+    mitigation = generate_mitigation(vuln)
+
+    save_incident({
+        "timestamp": timestamp,
+        "source_ip": anomaly.source_ip,
+        "anomaly_type": anomaly.anomaly_type,
+        "confidence_score": anomaly.confidence_score,
+        "cve_id": vuln.cve_id,
+        "severity_level": vuln.severity_level,
+        "vulnerability_description": vuln.vulnerability_description,
+        "action_required": mitigation.action_required,
+        "firewall_rule": mitigation.firewall_rule_syntax,
+        "raw_evidence": raw_evidence,
+    })
+
+
+@app.route("/devices", methods=["GET"])
+def list_devices():
+    """Returns all discovered network devices (trusted and untrusted)."""
+    return jsonify(get_all_devices())
+
+
+@app.route("/devices/report", methods=["POST"])
+def report_device():
+    """
+    Receives a discovered device from network_monitor.py.
+    Detects new unauthorized devices and ARP spoofing, triggering the AI pipeline once per unknown MAC.
+    """
+    data = request.get_json() or {}
+    mac = (data.get("mac_address") or "").strip().upper()
+    ip = (data.get("ip_address") or "").strip()
+    hostname = (data.get("hostname") or "").strip()
+
+    if not mac or not ip:
+        return jsonify({"error": "Missing mac_address or ip_address"}), 400
+
+    now_ts = datetime.utcnow().strftime('%d/%b/%Y:%H:%M:%S +0530')
+    existing = get_device_by_mac(mac)
+
+    # Check if a different trusted MAC already owns this IP (ARP Spoofing)
+    trusted_ip_owner = get_trusted_device_by_ip(ip)
+    if trusted_ip_owner and trusted_ip_owner["mac_address"] != mac:
+        if not existing or existing["alerted"] == 0:
+            _trigger_device_ai_alert(
+                ip, mac, hostname,
+                f"ARP Spoofing / IP Conflict: {mac} claimed IP {ip} belonging to trusted MAC {trusted_ip_owner['mac_address']}",
+                now_ts
+            )
+        upsert_device(mac, ip, hostname, "untrusted", 1, now_ts)
+        return jsonify({"status": "intrusion", "reason": "arp_spoofing", "mac_address": mac})
+
+    if existing:
+        # Known device: update last_seen/IP; only alert if untrusted and not yet alerted
+        upsert_device(mac, ip, hostname, existing["status"], existing["alerted"], now_ts)
+        if existing["status"] == "trusted":
+            return jsonify({"status": "trusted", "mac_address": mac})
+        return jsonify({"status": "untrusted", "mac_address": mac, "already_alerted": bool(existing["alerted"])})
+
+    # Brand-new unknown MAC address detected -> mark untrusted and run AI pipeline
+    upsert_device(mac, ip, hostname, "untrusted", 1, now_ts)
+    _trigger_device_ai_alert(
+        ip, mac, hostname,
+        f"New unauthorized device joined the Wi-Fi/Hotspot network (IP={ip}, MAC={mac}, Host={hostname or 'Unknown'})",
+        now_ts
+    )
+    return jsonify({"status": "intrusion", "reason": "new_device", "mac_address": mac})
+
+
+@app.route("/devices/<path:mac_address>/allow", methods=["POST"])
+def allow_device(mac_address):
+    """Accepts and trusts a newly detected device so it is no longer treated as an intrusion."""
+    mac = mac_address.strip().upper()
+    device = get_device_by_mac(mac)
+    if not device:
+        return jsonify({"error": "Device not found"}), 404
+
+    update_device_status(mac, "trusted")
+    delete_device_intrusion_alerts(device["ip_address"], mac)
+    return jsonify({"status": "success", "message": f"Device {mac} accepted and allowed on network."})
+
+
+@app.route("/devices/<path:mac_address>/revoke", methods=["POST"])
+def revoke_device(mac_address):
+    """Marks a previously trusted device as untrusted."""
+    mac = mac_address.strip().upper()
+    device = get_device_by_mac(mac)
+    if not device:
+        return jsonify({"error": "Device not found"}), 404
+
+    update_device_status(mac, "untrusted")
+    return jsonify({"status": "success", "message": f"Device {mac} marked as untrusted."})
+
+
+@app.route("/devices/trust-all", methods=["POST"])
+def allow_all_devices():
+    """Accepts all currently discovered devices as trusted baseline."""
+    devices = get_all_devices()
+    trust_all_devices()
+    for dev in devices:
+        delete_device_intrusion_alerts(dev["ip_address"], dev["mac_address"])
+    return jsonify({"status": "success", "message": "All current devices marked as trusted."})
+
+
+@app.route("/devices/<path:mac_address>", methods=["DELETE"])
+def remove_device(mac_address):
+    """Deletes a device record from the NAC table."""
+    mac = mac_address.strip().upper()
+    delete_device(mac)
+    return jsonify({"status": "success", "message": f"Device {mac} removed."})
 
 
 if __name__ == "__main__":
