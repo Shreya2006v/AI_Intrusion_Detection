@@ -95,6 +95,16 @@ CREATE TABLE IF NOT EXISTS incident_events (
     PRIMARY KEY (incident_id, event_id)
 );
 
+CREATE TABLE IF NOT EXISTS network_devices (
+    mac_address TEXT PRIMARY KEY,
+    ip_address TEXT NOT NULL,
+    hostname TEXT,
+    status TEXT NOT NULL DEFAULT 'untrusted' CHECK (status IN ('trusted', 'untrusted')),
+    alerted INTEGER NOT NULL DEFAULT 0 CHECK (alerted IN (0, 1)),
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_events_ip_ts ON events(src_ip, timestamp_utc);
 CREATE INDEX IF NOT EXISTS idx_events_ingestion ON events(ingestion_id);
 CREATE INDEX IF NOT EXISTS idx_hits_event ON rule_hits(event_id);
@@ -136,3 +146,110 @@ def init_db(db_path: Union[str, Path, None] = None) -> None:
     with transaction(db_path) as conn:
         conn.execute("PRAGMA journal_mode = WAL;")
         conn.executescript(SCHEMA_SQL)
+
+
+def list_network_devices(db_path: Union[str, Path, None] = None) -> list[dict]:
+    """Return all discovered network devices ordered by untrusted first, then last_seen."""
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT * FROM network_devices
+            ORDER BY CASE WHEN status = 'untrusted' THEN 0 ELSE 1 END, last_seen DESC
+            """
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_network_device(mac_address: str, db_path: Union[str, Path, None] = None):
+    """Fetch a single network device by MAC address."""
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT * FROM network_devices WHERE mac_address = ?",
+            (mac_address,),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def get_trusted_device_by_ip(ip_address: str, db_path: Union[str, Path, None] = None):
+    """Fetch a trusted device currently associated with an IP address."""
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT * FROM network_devices WHERE ip_address = ? AND status = 'trusted'",
+            (ip_address,),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def upsert_network_device(
+    mac_address: str,
+    ip_address: str,
+    hostname: str,
+    status: str,
+    alerted: int,
+    timestamp: str,
+    db_path: Union[str, Path, None] = None,
+) -> None:
+    """Insert or update a network device record."""
+    with transaction(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO network_devices (mac_address, ip_address, hostname, status, alerted, first_seen, last_seen)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(mac_address) DO UPDATE SET
+                ip_address = excluded.ip_address,
+                hostname = COALESCE(NULLIF(excluded.hostname, ''), network_devices.hostname),
+                last_seen = excluded.last_seen,
+                alerted = MAX(network_devices.alerted, excluded.alerted)
+            """,
+            (mac_address, ip_address, hostname, status, alerted, timestamp, timestamp),
+        )
+
+
+def update_network_device_status(
+    mac_address: str,
+    status: str,
+    db_path: Union[str, Path, None] = None,
+) -> None:
+    """Update trust status ('trusted' or 'untrusted') for a MAC address."""
+    alerted = 0 if status == "trusted" else 1
+    with transaction(db_path) as conn:
+        conn.execute(
+            "UPDATE network_devices SET status = ?, alerted = ? WHERE mac_address = ?",
+            (status, alerted, mac_address),
+        )
+
+
+def trust_all_network_devices(db_path: Union[str, Path, None] = None) -> None:
+    """Mark all currently discovered devices as trusted."""
+    with transaction(db_path) as conn:
+        conn.execute("UPDATE network_devices SET status = 'trusted', alerted = 0")
+
+
+def delete_network_device(mac_address: str, db_path: Union[str, Path, None] = None) -> None:
+    """Remove a device from the network_devices table."""
+    with transaction(db_path) as conn:
+        conn.execute("DELETE FROM network_devices WHERE mac_address = ?", (mac_address,))
+
+
+def delete_rogue_device_incident(mac_address: str, db_path: Union[str, Path, None] = None) -> None:
+    """Remove any active rogue-device / ARP-spoof incident for a trusted MAC."""
+    with transaction(db_path) as conn:
+        conn.execute(
+            "DELETE FROM incidents WHERE dedup_key = ?",
+            (f"rogue:{mac_address}",),
+        )
+
+
+def delete_all_rogue_device_incidents(db_path: Union[str, Path, None] = None) -> None:
+    """Remove all active rogue-device incidents when trusting all current devices."""
+    with transaction(db_path) as conn:
+        conn.execute("DELETE FROM incidents WHERE dedup_key LIKE 'rogue:%'")

@@ -81,3 +81,23 @@ export async function getSeverityCounts() {
     Low: results[3].total,
   };
 }
+
+export function getDevices() {
+  return requestJson("/api/devices");
+}
+
+export function allowDevice(mac) {
+  return requestJson(`/api/devices/${encodeURIComponent(mac)}/allow`, { method: "POST" });
+}
+
+export function revokeDevice(mac) {
+  return requestJson(`/api/devices/${encodeURIComponent(mac)}/revoke`, { method: "POST" });
+}
+
+export function trustAllDevices() {
+  return requestJson("/api/devices/trust-all", { method: "POST" });
+}
+
+export function removeDevice(mac) {
+  return requestJson(`/api/devices/${encodeURIComponent(mac)}`, { method: "DELETE" });
+}

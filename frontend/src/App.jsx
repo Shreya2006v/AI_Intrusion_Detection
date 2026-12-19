@@ -1,10 +1,15 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import {
+  allowDevice,
+  getDevices,
   getHealth,
   getIncidentDetails,
   getIncidents,
   getSeverityCounts,
   ingestLogFile,
+  removeDevice,
+  revokeDevice,
+  trustAllDevices,
 } from "./api";
 import IncidentModal from "./components/IncidentModal";
 import IncidentQueue from "./components/IncidentQueue";
@@ -144,6 +149,8 @@ export default function App() {
   const [appliedQuery, setAppliedQuery] = useState("");
 
   const [isIngestOpen, setIsIngestOpen] = useState(false);
+  const [isDevicesOpen, setIsDevicesOpen] = useState(false);
+  const [devices, setDevices] = useState([]);
   const [isQueueOpen, setIsQueueOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -233,10 +240,49 @@ export default function App() {
     [page, severity, category, appliedQuery]
   );
 
+  const loadDevices = useCallback(async () => {
+    try {
+      const list = await getDevices();
+      if (Array.isArray(list)) setDevices(list);
+    } catch {
+      // Ignore transient polling failures
+    }
+  }, []);
+
   const refreshDashboard = useCallback(async () => {
     setListError("");
-    await Promise.all([loadSummary(), loadIncidents()]);
-  }, [loadSummary, loadIncidents]);
+    await Promise.all([loadSummary(), loadIncidents(), loadDevices()]);
+  }, [loadSummary, loadIncidents, loadDevices]);
+
+  useEffect(() => {
+    void loadDevices();
+    const timer = setInterval(() => {
+      void loadSummary();
+      void loadIncidents();
+      void loadDevices();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [loadSummary, loadIncidents, loadDevices]);
+
+  const handleAllowDevice = async (mac) => {
+    await allowDevice(mac);
+    await refreshDashboard();
+  };
+
+  const handleRevokeDevice = async (mac) => {
+    await revokeDevice(mac);
+    await loadDevices();
+  };
+
+  const handleTrustAllDevices = async () => {
+    await trustAllDevices();
+    await refreshDashboard();
+  };
+
+  const handleRemoveDevice = async (mac) => {
+    await removeDevice(mac);
+    await refreshDashboard();
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -516,6 +562,20 @@ export default function App() {
             className="text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] px-2.5 py-1.5 rounded-md border border-[var(--border-strong)] transition-colors whitespace-nowrap"
           >
             Ingest Log
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsDevicesOpen((v) => !v)}
+            aria-expanded={isDevicesOpen}
+            className="text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] px-2.5 py-1.5 rounded-md border border-[var(--border-strong)] transition-colors whitespace-nowrap flex items-center gap-1.5"
+          >
+            <span>Devices</span>
+            {devices.some((d) => d.status === "untrusted") && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-red-600 text-white">
+                {devices.filter((d) => d.status === "untrusted").length}
+              </span>
+            )}
           </button>
 
           <button
@@ -1200,6 +1260,117 @@ export default function App() {
           onFilterByIp={handleFilterByIp}
           onClose={handleClearSelection}
         />
+      )}
+
+      {/* Wi-Fi / Hotspot Network Devices Modal */}
+      {isDevicesOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Network Devices Access Control"
+        >
+          <div className="w-full max-w-2xl rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border-hairline)]">
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Network Devices (Wi-Fi / Hotspot Access Control)
+                </h2>
+                <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                  New devices detected by network_monitor.py trigger an intrusion until accepted.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {devices.some((d) => d.status === "untrusted") && (
+                  <button
+                    type="button"
+                    onClick={handleTrustAllDevices}
+                    className="text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-md"
+                  >
+                    Accept All Current
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsDevicesOpen(false)}
+                  className="text-xs px-2.5 py-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)]"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-[65vh] overflow-y-auto p-4 space-y-2.5">
+              {devices.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)] italic py-6 text-center">
+                  No devices reported yet. Run <code className="font-mono text-[var(--accent)]">network_monitor.py</code> as Administrator to monitor your Wi-Fi / Hotspot.
+                </p>
+              ) : (
+                devices.map((dev) => {
+                  const isUntrusted = dev.status === "untrusted";
+                  return (
+                    <div
+                      key={dev.mac_address}
+                      className={`flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border ${
+                        isUntrusted
+                          ? "border-red-500/60 bg-red-500/10"
+                          : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
+                      }`}
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              isUntrusted ? "bg-red-600 text-white" : "bg-emerald-600/20 text-emerald-400 border border-emerald-500/40"
+                            }`}
+                          >
+                            {isUntrusted ? "New / Intrusion" : "Trusted"}
+                          </span>
+                          <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
+                            {dev.ip_address}
+                          </span>
+                          <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                            ({dev.mac_address})
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          Host: {dev.hostname || "Unknown Device"} · Last seen: {formatUtcShort(dev.last_seen)}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {isUntrusted ? (
+                          <button
+                            type="button"
+                            onClick={() => handleAllowDevice(dev.mac_address)}
+                            className="text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-md"
+                          >
+                            Accept & Allow
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleRevokeDevice(dev.mac_address)}
+                            className="text-xs font-medium bg-[var(--bg-surface)] hover:bg-amber-600 hover:text-white border border-[var(--border-strong)] text-[var(--text-primary)] px-2.5 py-1 rounded-md"
+                          >
+                            Revoke
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDevice(dev.mac_address)}
+                          className="text-xs font-medium bg-red-600/15 hover:bg-red-600 text-red-400 hover:text-white border border-red-500/40 px-2.5 py-1 rounded-md"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

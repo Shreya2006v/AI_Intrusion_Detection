@@ -1,12 +1,16 @@
 """Flask API factory for the Evidence-Driven Log-Based IDS (Task 4A)."""
 
+from datetime import datetime, timezone
 import hashlib
 import hmac
+import json
 import os
 from pathlib import Path
 import tempfile
 import threading
+import time
 from typing import Optional, Union
+from uuid import uuid4
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -31,7 +35,20 @@ from backend.core.pipeline import (
     ingest_log_lines,
     list_incidents,
 )
-from backend.storage.database import get_connection, init_db
+from backend.storage.database import (
+    delete_all_rogue_device_incidents,
+    delete_network_device,
+    delete_rogue_device_incident,
+    get_connection,
+    get_network_device,
+    get_trusted_device_by_ip,
+    init_db,
+    list_network_devices,
+    transaction,
+    trust_all_network_devices,
+    update_network_device_status,
+    upsert_network_device,
+)
 from backend.tools.log_replay import (
     PathValidationError,
     TailManager,
@@ -315,6 +332,214 @@ def create_app(
 
         stopped = tail_manager.stop(target)
         return jsonify({"status": "stopped", "workers": stopped}), 200
+
+    # ------------------------------------------------------------------
+    # Live HTTP Sniffer & Wi-Fi / Hotspot Device NAC (merged from main)
+    # ------------------------------------------------------------------
+
+    def _record_rogue_device_incident(
+        *,
+        mac_address: str,
+        ip_address: str,
+        hostname: str,
+        reason: str,
+        is_arp_spoof: bool,
+        now_utc: str,
+    ) -> None:
+        """Create a full Sentinel incident record for a rogue device or ARP spoof event."""
+        ingestion_id = str(uuid4())
+        event_id = str(uuid4())
+        hit_id = str(uuid4())
+        incident_id = str(uuid4())
+        dedup_key = f"rogue:{mac_address}"
+        rule_id = "RULE-NAC-002" if is_arp_spoof else "RULE-NAC-001"
+        category = "arp_spoofing" if is_arp_spoof else "rogue_device"
+        severity = "Critical" if is_arp_spoof else "High"
+        risk_score = 90 if is_arp_spoof else 75
+        title = (
+            f"ARP Spoofing from {ip_address} ({mac_address})"
+            if is_arp_spoof
+            else f"Unauthorized Device {ip_address} ({mac_address})"
+        )
+        raw_line = f"{ip_address} - - [{now_utc}] \"ARP {mac_address} HOST {hostname or 'Unknown'}\" 403 0 \"-\" \"{reason}\""
+        line_hash = hashlib.sha256(raw_line.encode("utf-8")).hexdigest()
+        breakdown = json.dumps({"base_weight": risk_score, "frequency": 0, "path_breadth": 0, "response_context": 0})
+        action = (
+            f"Block MAC {mac_address} on router/switch and verify static ARP for {ip_address}."
+            if is_arp_spoof
+            else f"Review device {mac_address} ({hostname or 'Unknown'}) in Network Devices and Accept or Block."
+        )
+
+        with transaction(resolved_db) as conn:
+            conn.execute("DELETE FROM incidents WHERE dedup_key = ?", (dedup_key,))
+            conn.execute(
+                """
+                INSERT INTO ingestions (
+                    ingestion_id, file_sha256, ruleset_version, source_type, filename,
+                    created_at_utc, total_lines, parsed_lines, skipped_lines
+                ) VALUES (?, ?, ?, 'network_nac', 'network_monitor.py', ?, 1, 1, 0)
+                """,
+                (ingestion_id, str(uuid4()), RULESET_VERSION, now_utc),
+            )
+            conn.execute(
+                """
+                INSERT INTO events (
+                    event_id, ingestion_id, line_number, line_hash, original_line_length,
+                    raw_line_truncated, source_format, timestamp_utc, timestamp_parsed,
+                    src_ip, target_service, reported_user, user_identity_trust,
+                    method, raw_path, normalized_path, query_string, decoded_query,
+                    encoding_depth, malformed_encoding, status_code, auth_outcome,
+                    user_agent, raw_line
+                ) VALUES (?, ?, 1, ?, ?, 0, 'network_nac', ?, 1, ?, 'wifi-hotspot', NULL, 'absent',
+                          'ARP', '/network/join', '/network/join', '', '', 0, 0, 403, 'not_applicable', ?, ?)
+                """,
+                (event_id, ingestion_id, line_hash, len(raw_line), now_utc, ip_address, hostname or "Unknown", raw_line),
+            )
+            conn.execute(
+                """
+                INSERT INTO rule_hits (
+                    hit_id, event_id, rule_id, rule_version, category,
+                    matched_field, matched_span, explanation
+                ) VALUES (?, ?, ?, ?, ?, 'mac_address', ?, ?)
+                """,
+                (hit_id, event_id, rule_id, RULESET_VERSION, category, mac_address, reason),
+            )
+            conn.execute(
+                """
+                INSERT INTO incidents (
+                    incident_id, ingestion_id, dedup_key, ruleset_version, title,
+                    category, src_ip, target_service, reported_user, user_identity_trust,
+                    first_seen_utc, last_seen_utc, event_count, distinct_paths,
+                    rule_ids_json, is_multi_category_source, risk_score, severity,
+                    score_breakdown_json, status, recommended_action, ai_summary
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'wifi-hotspot', NULL, 'absent', ?, ?, 1, 1, ?, 0, ?, ?, ?, 'open', ?, ?)
+                """,
+                (
+                    incident_id, ingestion_id, dedup_key, RULESET_VERSION, title,
+                    category, ip_address, now_utc, now_utc, json.dumps([rule_id]),
+                    risk_score, severity, breakdown, action, reason,
+                ),
+            )
+            conn.execute(
+                "INSERT INTO incident_events (incident_id, event_id) VALUES (?, ?)",
+                (incident_id, event_id),
+            )
+
+    @app.route("/analyze-live", methods=["POST"])
+    @app.route("/api/analyze-live", methods=["POST"])
+    def analyze_live_traffic():
+        """Receives a live HTTP log line from live_sniffer.py and runs it through the Sentinel pipeline."""
+        data = request.get_json(silent=True) or {}
+        raw_log_line = (data.get("raw_log_line") or "").strip()
+        if not raw_log_line:
+            return jsonify({"error": "Missing 'raw_log_line' in request body"}), 400
+
+        # Ensure standard Apache/Nginx CLF format if sniffer omitted the '-' user field
+        # e.g. '127.0.0.1 [19/Dec/2026:...] "GET ..."' -> '127.0.0.1 - - [19/Dec/2026:...] "GET ..."'
+        parts = raw_log_line.split(" ", 1)
+        if len(parts) == 2 and parts[1].startswith("["):
+            normalized_line = f"{parts[0]} - - {parts[1]}"
+        else:
+            normalized_line = raw_log_line
+
+        unique_hash = hashlib.sha256(f"{normalized_line}:{time.time_ns()}".encode("utf-8")).hexdigest()
+        result = ingest_log_lines(
+            [normalized_line],
+            file_sha256=unique_hash,
+            filename="live-sniffer",
+            source_type="live_sniffer",
+            db_path=resolved_db,
+        )
+        created = result.get("incidents_created", 0)
+        if created > 0:
+            return jsonify({"status": "success", "processed_count": created, **result}), 201
+        return jsonify({"status": "safe", "processed_count": 0}), 200
+
+    @app.route("/devices", methods=["GET"])
+    @app.route("/api/devices", methods=["GET"])
+    def get_devices():
+        """Returns all discovered Wi-Fi / Hotspot network devices."""
+        return jsonify(list_network_devices(resolved_db)), 200
+
+    @app.route("/devices/report", methods=["POST"])
+    @app.route("/api/devices/report", methods=["POST"])
+    def report_device():
+        """Receives a discovered device from network_monitor.py and checks trust status."""
+        data = request.get_json(silent=True) or {}
+        mac = (data.get("mac_address") or "").strip().upper()
+        ip = (data.get("ip_address") or "").strip()
+        hostname = (data.get("hostname") or "").strip()
+
+        if not mac or not ip:
+            return jsonify({"error": "Missing mac_address or ip_address"}), 400
+
+        now_utc = datetime.now(timezone.utc).isoformat()
+        existing = get_network_device(mac, resolved_db)
+        trusted_ip_owner = get_trusted_device_by_ip(ip, resolved_db)
+
+        if trusted_ip_owner and trusted_ip_owner["mac_address"] != mac:
+            if not existing or existing["alerted"] == 0:
+                _record_rogue_device_incident(
+                    mac_address=mac,
+                    ip_address=ip,
+                    hostname=hostname,
+                    reason=f"ARP Spoofing: {mac} claimed IP {ip} belonging to trusted MAC {trusted_ip_owner['mac_address']}",
+                    is_arp_spoof=True,
+                    now_utc=now_utc,
+                )
+            upsert_network_device(mac, ip, hostname, "untrusted", 1, now_utc, resolved_db)
+            return jsonify({"status": "intrusion", "reason": "arp_spoofing", "mac_address": mac}), 201
+
+        if existing:
+            upsert_network_device(mac, ip, hostname, existing["status"], existing["alerted"], now_utc, resolved_db)
+            if existing["status"] == "trusted":
+                return jsonify({"status": "trusted", "mac_address": mac}), 200
+            return jsonify({"status": "untrusted", "mac_address": mac, "already_alerted": bool(existing["alerted"])}), 200
+
+        upsert_network_device(mac, ip, hostname, "untrusted", 1, now_utc, resolved_db)
+        _record_rogue_device_incident(
+            mac_address=mac,
+            ip_address=ip,
+            hostname=hostname,
+            reason=f"New unauthorized device joined Wi-Fi/Hotspot (IP={ip}, MAC={mac}, Host={hostname or 'Unknown'})",
+            is_arp_spoof=False,
+            now_utc=now_utc,
+        )
+        return jsonify({"status": "intrusion", "reason": "new_device", "mac_address": mac}), 201
+
+    @app.route("/devices/<path:mac_address>/allow", methods=["POST"])
+    @app.route("/api/devices/<path:mac_address>/allow", methods=["POST"])
+    def allow_device(mac_address: str):
+        mac = mac_address.strip().upper()
+        if not get_network_device(mac, resolved_db):
+            return jsonify({"error": "Device not found."}), 404
+        update_network_device_status(mac, "trusted", resolved_db)
+        delete_rogue_device_incident(mac, resolved_db)
+        return jsonify({"status": "success", "message": f"Device {mac} accepted and allowed."}), 200
+
+    @app.route("/devices/<path:mac_address>/revoke", methods=["POST"])
+    @app.route("/api/devices/<path:mac_address>/revoke", methods=["POST"])
+    def revoke_device(mac_address: str):
+        mac = mac_address.strip().upper()
+        if not get_network_device(mac, resolved_db):
+            return jsonify({"error": "Device not found."}), 404
+        update_network_device_status(mac, "untrusted", resolved_db)
+        return jsonify({"status": "success", "message": f"Device {mac} marked as untrusted."}), 200
+
+    @app.route("/devices/trust-all", methods=["POST"])
+    @app.route("/api/devices/trust-all", methods=["POST"])
+    def trust_all_devices():
+        trust_all_network_devices(resolved_db)
+        delete_all_rogue_device_incidents(resolved_db)
+        return jsonify({"status": "success", "message": "All current devices marked as trusted."}), 200
+
+    @app.route("/devices/<path:mac_address>", methods=["DELETE"])
+    @app.route("/api/devices/<path:mac_address>", methods=["DELETE"])
+    def remove_device(mac_address: str):
+        mac = mac_address.strip().upper()
+        delete_network_device(mac, resolved_db)
+        delete_rogue_device_incident(mac, resolved_db)
+        return jsonify({"status": "success", "message": f"Device {mac} removed."}), 200
 
     return app
 
