@@ -101,3 +101,7 @@ export function trustAllDevices() {
 export function removeDevice(mac) {
   return requestJson(`/api/devices/${encodeURIComponent(mac)}`, { method: "DELETE" });
 }
+
+export function scanDevices() {
+  return requestJson("/api/devices/scan", { method: "POST" });
+}

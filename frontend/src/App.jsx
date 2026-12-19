@@ -9,6 +9,7 @@ import {
   ingestLogFile,
   removeDevice,
   revokeDevice,
+  scanDevices,
   trustAllDevices,
 } from "./api";
 import IncidentModal from "./components/IncidentModal";
@@ -281,6 +282,11 @@ export default function App() {
 
   const handleRemoveDevice = async (mac) => {
     await removeDevice(mac);
+    await refreshDashboard();
+  };
+
+  const handleScanDevices = async () => {
+    await scanDevices();
     await refreshDashboard();
   };
 
@@ -1281,6 +1287,13 @@ export default function App() {
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleScanDevices}
+                  className="text-xs font-medium bg-[var(--accent)] hover:opacity-90 text-white px-2.5 py-1 rounded-md"
+                >
+                  Scan Network
+                </button>
                 {devices.some((d) => d.status === "untrusted") && (
                   <button
                     type="button"

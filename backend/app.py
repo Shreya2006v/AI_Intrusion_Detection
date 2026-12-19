@@ -6,6 +6,8 @@ import hmac
 import json
 import os
 from pathlib import Path
+import re
+import subprocess
 import tempfile
 import threading
 import time
@@ -540,6 +542,103 @@ def create_app(
         delete_network_device(mac, resolved_db)
         delete_rogue_device_incident(mac, resolved_db)
         return jsonify({"status": "success", "message": f"Device {mac} removed."}), 200
+
+    @app.route("/api/devices/scan", methods=["POST"])
+    def scan_local_arp_table():
+        """Discovers active local network devices using the OS ARP table (no admin required)."""
+        try:
+            proc = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=5)
+            output = proc.stdout or ""
+        except Exception as exc:
+            return jsonify({"error": f"ARP scan failed: {exc}"}), 500
+
+        pattern = re.compile(r"^\s*(\d+\.\d+\.\d+\.\d+)\s+([0-9a-fA-F:-]{17})\s+(\w+)", re.MULTILINE)
+        discovered = 0
+        intrusions = 0
+        now_utc = datetime.now(timezone.utc).isoformat()
+
+        for ip, raw_mac, entry_type in pattern.findall(output):
+            if entry_type.lower() != "dynamic":
+                continue
+            mac = raw_mac.replace("-", ":").upper()
+            if mac in ("FF:FF:FF:FF:FF:FF", "00:00:00:00:00:00"):
+                continue
+            # Skip multicast / broadcast IPs
+            first_octet = int(ip.split(".")[0])
+            if first_octet >= 224 or ip.endswith(".255"):
+                continue
+
+            discovered += 1
+            existing = get_network_device(mac, resolved_db)
+            trusted_ip_owner = get_trusted_device_by_ip(ip, resolved_db)
+            if trusted_ip_owner and trusted_ip_owner["mac_address"] != mac:
+                if not existing or existing["alerted"] == 0:
+                    _record_rogue_device_incident(
+                        mac_address=mac,
+                        ip_address=ip,
+                        hostname="",
+                        reason=f"ARP Spoofing: {mac} claimed IP {ip} belonging to trusted MAC {trusted_ip_owner['mac_address']}",
+                        is_arp_spoof=True,
+                        now_utc=now_utc,
+                    )
+                    intrusions += 1
+                upsert_network_device(mac, ip, "", "untrusted", 1, now_utc, resolved_db)
+            elif existing:
+                upsert_network_device(mac, ip, "", existing["status"], existing["alerted"], now_utc, resolved_db)
+            else:
+                upsert_network_device(mac, ip, "", "untrusted", 1, now_utc, resolved_db)
+                _record_rogue_device_incident(
+                    mac_address=mac,
+                    ip_address=ip,
+                    hostname="",
+                    reason=f"New unauthorized device detected on Wi-Fi/LAN (IP={ip}, MAC={mac})",
+                    is_arp_spoof=False,
+                    now_utc=now_utc,
+                )
+                intrusions += 1
+
+        return jsonify({"status": "ok", "discovered": discovered, "new_intrusions": intrusions}), 200
+
+    _INTERNAL_PREFIXES = (
+        "/api/health",
+        "/api/incidents",
+        "/api/ingest",
+        "/api/ingestions",
+        "/api/replay",
+        "/api/tail",
+        "/api/devices",
+        "/devices",
+        "/analyze-live",
+        "/api/analyze-live",
+    )
+
+    @app.before_request
+    def _inspect_live_http_request():
+        """Automatically inspect incoming HTTP requests to Flask for live attacks."""
+        path = request.path or "/"
+        if any(path.startswith(p) for p in _INTERNAL_PREFIXES):
+            return None
+        if not request.query_string and path == "/":
+            return None
+
+        src_ip = request.remote_addr or "127.0.0.1"
+        raw_target = request.full_path.rstrip("?") if request.query_string else path
+        ts = datetime.now(timezone.utc).strftime("%d/%b/%Y:%H:%M:%S +0000")
+        ua = (request.headers.get("User-Agent") or "-").replace('"', "'")
+        clf_line = f'{src_ip} - - [{ts}] "{request.method} {raw_target} HTTP/1.1" 200 0 "-" "{ua}"'
+        unique_hash = hashlib.sha256(f"{clf_line}:{time.time_ns()}".encode("utf-8")).hexdigest()
+
+        try:
+            ingest_log_lines(
+                [clf_line],
+                file_sha256=unique_hash,
+                filename="live-http",
+                source_type="live_http",
+                db_path=resolved_db,
+            )
+        except Exception:
+            pass
+        return None
 
     return app
 
